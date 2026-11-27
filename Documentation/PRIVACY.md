@@ -53,9 +53,10 @@ Files are stored as **file paths only**; their contents are never copied.
 
 ## Deleting data
 
-- **Individual item.** Item deletion exists in the engine and is used by the M2 panel.
-- **Clear History.** Available from the menu or Settings › Privacy. It deletes items and their payload files, and keeps pinned items if "Never remove pinned items" is on.
-- **Automatic expiry.** Settings › History (default 30 days, 2,000 items, 512 MB). Pinned items are protected by default.
+- **Individual item.** ⌘⌫ in the panel, or the card's context menu. A pinned item needs a second ⌘⌫.
+- **Clear History.** Available from the menu or Settings › Privacy. It deletes every unpinned item and its payload files.
+- **Pinned items are permanent.** Expiry and Clear History never remove them; unpin an item to make it deletable by those. Avoid pinning secrets.
+- **Automatic expiry.** Settings › History (default 30 days, 2,000 items, 512 MB). This applies to unpinned items only.
 - **Everything.** Delete the folder above and run `defaults delete app.clipstack.ClipStack`.
 
 Deleted database rows can remain in SQLite free pages until the database reuses them or is vacuumed. Payload files are deleted immediately. Secure deletion is out of scope; FileVault protects data at rest.
@@ -63,7 +64,12 @@ Deleted database rows can remain in SQLite free pages until the database reuses 
 ## macOS permissions
 
 - **Paste from Other Apps** (macOS 15.4+). macOS asks before apps read the general pasteboard. ClipStack shows the current status (`NSPasteboard.accessBehavior`) and links to the right System Settings pane. It never tries to bypass the prompt.
-- **Accessibility** (Milestone 3, for automatic paste only). ClipStack will request it explicitly and fall back to copy-only if it is not granted.
+- **Accessibility** (automatic paste only):
+  - ClipStack uses it for one thing: posting a single ⌘V keystroke to the app that was active when you opened the panel, right after you choose an item.
+  - It does not read other apps' UI or observe your typing.
+  - The global shortcut uses Carbon `RegisterEventHotKey`, which receives only that one combination and needs no permission.
+  - The system prompt is shown automatically at most once. After that you can grant access from Settings › General.
+  - Without the permission, or while secure input (a password field) is active, ClipStack only copies the item and tells you to press ⌘V.
 
 ## Encryption at rest
 

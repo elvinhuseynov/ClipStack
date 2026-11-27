@@ -23,6 +23,7 @@ struct MenuBarContent: View {
         let settings = environment.settings
 
         Button("Open Clipboard Panel") { environment.showPanel() }
+            .modifier(HotkeyDisplay(hotkey: settings.panelHotkey))
 
         Text(statusLine)
 
@@ -86,5 +87,27 @@ struct MenuBarContent: View {
         let count = environment.history.totalCount
         let items = count == 1 ? "1 item" : "\(count.formatted()) items"
         return environment.settings.isMonitoringPaused ? "\(items) — Paused" : items
+    }
+}
+
+/// Shows the global hotkey next to a menu item (the global registration itself is separate).
+private struct HotkeyDisplay: ViewModifier {
+    let hotkey: Hotkey
+
+    func body(content: Content) -> some View {
+        if let character = hotkey.menuCharacter {
+            content.keyboardShortcut(KeyEquivalent(character), modifiers: Self.modifiers(hotkey.modifierFlags))
+        } else {
+            content
+        }
+    }
+
+    private static func modifiers(_ flags: NSEvent.ModifierFlags) -> EventModifiers {
+        var result: EventModifiers = []
+        if flags.contains(.command) { result.insert(.command) }
+        if flags.contains(.option) { result.insert(.option) }
+        if flags.contains(.control) { result.insert(.control) }
+        if flags.contains(.shift) { result.insert(.shift) }
+        return result
     }
 }

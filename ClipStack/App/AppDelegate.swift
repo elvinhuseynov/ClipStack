@@ -30,6 +30,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         environment.panelModel.filter = filter
                     }
                     if CommandLine.arguments.contains("--show-panel") { environment.showPanel() }
+                    if CommandLine.arguments.contains("--show-settings") { environment.showSettings() }
+                    if CommandLine.arguments.contains("--panel-benchmark") {
+                        // Opens and closes the panel repeatedly; open times are logged ("Panel opened in …").
+                        for _ in 0..<5 {
+                            environment.showPanel()
+                            try? await Task.sleep(for: .milliseconds(600))
+                            environment.panel.hide()
+                            try? await Task.sleep(for: .milliseconds(400))
+                        }
+                    }
                 }
             }
         #endif

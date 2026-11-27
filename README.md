@@ -2,7 +2,7 @@
 
 A native, private clipboard manager for macOS. Everything stays on your Mac: no accounts, no network, no telemetry.
 
-> **Status:** Milestone 1 (clipboard engine) is complete. The floating clipboard panel comes in Milestone 2.
+> **Status:** Milestones 0–3 are complete: clipboard engine, floating panel, permanent pinned items, global shortcut and automatic paste.
 > See [Documentation/PROGRESS.md](Documentation/PROGRESS.md).
 
 ClipStack is a temporary name. Branding lives in [Config/Branding.xcconfig](Config/Branding.xcconfig).
@@ -20,7 +20,30 @@ Scripts/verify.sh          # lint, warning-free Debug + Release builds, unit tes
 Scripts/run.sh             # build and launch (Debug); Scripts/run.sh Release for an optimised build
 ```
 
-ClipStack runs from the menu bar (it has no Dock icon). Copy something, then open the menu bar icon to see it under **Recent**.
+ClipStack runs from the menu bar (it has no Dock icon). Copy a few things, then press **⇧⌘V** anywhere to open the clipboard panel. Pick an item and ClipStack pastes it into the app you were using.
+
+## Using ClipStack
+
+| Key (panel open) | Action |
+|---|---|
+| ⇧⌘V (anywhere) | Open or close the panel. You can change it in Settings › General. |
+| Type | Search content and titles |
+| ← / → | Move between cards |
+| ⏎ / double-click | Paste the selected item |
+| ⇧⌘⏎ | Paste as plain text |
+| ⇥ / ⇧⇥ | Next or previous filter (All, Pinned, Text, Code, Links, Images, Files) |
+| ⌘P | Pin or unpin |
+| ⌘1 … ⌘9 | Paste pinned item 1–9, from any tab |
+| ⌘R | Rename (give the item a custom title) |
+| ⌥← / ⌥→ | Reorder pins (Pinned tab). You can also drag them. |
+| ⌘⌫ | Delete. Pinned items need a second press. |
+| ⌘F | Focus search |
+| ⌘, | Settings |
+| ⎋ | Clear search, then close |
+
+**Pinned items are permanent.** They never expire, survive Clear History, keep the order you give them and can have titles. They are also listed in the menu bar menu.
+
+**Automatic paste** needs Accessibility permission, which ClipStack asks for once. You can also grant it in Settings › General. Without the permission, ClipStack copies the item and shows "press ⌘V". It also falls back to copying while a password field is focused, because macOS blocks synthetic keystrokes there.
 
 ### Clipboard permission (macOS 15.4 and later)
 
@@ -50,7 +73,7 @@ macOS asks before an app reads the clipboard. The first time ClipStack records a
 2. Delete `/Applications/ClipStack.app`.
 3. Delete the history: `rm -rf ~/Library/Application\ Support/app.clipstack.ClipStack`
 4. Delete the settings: `defaults delete app.clipstack.ClipStack`
-5. Optionally remove ClipStack from System Settings › Privacy & Security › Paste from Other Apps.
+5. Optionally remove ClipStack from System Settings › Privacy & Security › Paste from Other Apps and › Accessibility, and from General › Login Items.
 
 ## Documentation
 

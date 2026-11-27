@@ -14,11 +14,16 @@ ClipStack/
     Hashing/           ContentHasher (CryptoKit SHA-256)
     Settings/          SettingsStore (UserDefaults) and Sendable policy snapshots
     Diagnostics/       OSLog categories, in-memory counters (no content)
-  Models/              SwiftData schema (versioned), Sendable value types
+    Shortcuts/         Hotkey model, HotkeyService (Carbon RegisterEventHotKey)
+    Paste/             PasteService, Accessibility, secure input, keyboard-layout lookup
+    System/            Launch at login (SMAppService)
+  Models/              SwiftData schemas V1 (frozen) and V2 (current), migration plan, Sendable values
   Features/
-    MenuBar/           Menu bar icon and menu (M1 review surface)
-    History/           HistoryStore — main-actor view of history for the UI
-    Settings/          AppKit-hosted settings window with SwiftUI panes
+    FloatingPanel/     FloatingPanel (NSPanel), PanelController, PanelViewModel, PanelLayout, views
+    MenuBar/           Menu bar icon and menu (open panel, pinned, recent)
+    History/           HistoryStore — main-actor view of history for menus
+    Settings/          AppKit-hosted settings window with SwiftUI panes, shortcut recorder
+    Toast/             Brief non-activating confirmations
   UI/Theme, UI/Components   Design tokens and small shared views
   Resources/           Asset catalog
 ClipStackTests/        XCTest unit tests and MockPasteboard
@@ -26,7 +31,7 @@ Config/                xcconfig files (branding, build settings, optional local 
 Scripts/               build / test / lint / verify / run / package / setup-signing
 ```
 
-Later milestones add `Core/Shortcuts`, `Core/Paste`, `Features/FloatingPanel`, `Features/Search` and `Features/Collections`. These folders are not created until there is code to put in them.
+Search is implemented as `HistoryQuery` plus repository predicates (`Core/Storage`), so no separate Search module exists. `Features/Collections` arrives with Milestone 4.
 
 ## Capture data flow
 
@@ -48,6 +53,21 @@ DiagnosticsCenter (counters) · HistoryStore.scheduleRefresh() · RetentionServi
 
 Restoring an item goes the other way: `HistoryStore.copyToClipboard` calls `repository.pasteboardItems(for:)`, which feeds `PasteboardWriter.write`. The writer adds a self-marker type and registers the new change count with the monitor, so ClipStack never re-captures its own writes.
 
+## Panel and paste flow
+
+```
+⇧⌘V ─► HotkeyService (Carbon) ─► PanelController.toggle()
+           records targetApplication = frontmost app (ClipStack never activates)
+           FloatingPanel (non-activating, key) + local key monitor
+PanelViewModel ◄── repository.items(matching:offset:limit:) / count(matching:)  (pages of 100, 80 ms debounce)
+   ⏎ / ⌘1–⌘9 ─► AppEnvironment.paste(item, mode)
+                   repository.pasteboardItems(for:) ─► PasteService
+                     1. PasteboardWriter.write (self-marked → never re-captured)
+                     2. autoPaste ∧ AX trusted ∧ target ∧ ¬secure input ?
+                     3. activate target if needed, wait 100 ms, post ⌘V (layout-aware key code)
+                     otherwise copy only ─► ToastPresenter explains why
+```
+
 ## Components
 
 | Type | Isolation | Responsibility |
@@ -64,12 +84,17 @@ Restoring an item goes the other way: `HistoryStore.copyToClipboard` calls `repo
 | `RetentionPlanner` / `RetentionService` | pure / `@MainActor` | Which items to delete; when to run (launch, debounced after capture, hourly) |
 | `SettingsStore` | `@MainActor @Observable` | Preferences, plus `CapturePolicy` / `RetentionPolicy` snapshots |
 | `HistoryStore` | `@MainActor @Observable` | Sendable summaries for the UI; copy back, pin, delete, clear |
-| `AppEnvironment` | `@MainActor` | Composition root: builds and wires everything; not created under XCTest |
+| `PanelController` / `FloatingPanel` | `@MainActor` | Window, placement on the active display, show/hide, key routing |
+| `PanelViewModel` | `@MainActor @Observable` | Query, filter, paging, selection, pins (order, titles, ⌘1–⌘9), delete confirmation |
+| `HotkeyService` | `@MainActor` | One global hotkey via Carbon; no permission needed |
+| `PasteService` | `@MainActor` | Clipboard write, then optional ⌘V into the target app; copy-only fallbacks |
+| `LaunchAtLogin`, `AccessibilityPermission`, `KeyboardLayout`, `SecureInput` | static | Thin wrappers over system APIs |
+| `AppEnvironment` | `@MainActor` | Composition root: builds and wires everything; not created under XCTest; demo variant in DEBUG |
 
 ## Persistence
 
-- **Metadata**: SwiftData (`SchemaV1` in a `VersionedSchema`, with `ClipStackMigrationPlan`). Stored at `~/Library/Application Support/<bundle id>/History.store`. CloudKit is explicitly disabled.
-  - `ClipboardItem`: one history entry (kind, preview, search text, source, pin, sizes, metadata).
+- **Metadata**: SwiftData (`SchemaV2` current, `SchemaV1` frozen, `ClipStackMigrationPlan` with a lightweight V1→V2 stage). Stored at `~/Library/Application Support/<bundle id>/History.store`. CloudKit is explicitly disabled.
+  - `ClipboardItem`: one history entry (kind, preview, search text, source, pin + pin order, custom title, sizes, metadata).
   - `ClipboardRepresentation`: one stored pasteboard type of one pasteboard item, identified by `itemIndex` and `order`.
 - **Payloads**: up to 128 KB inline in the database. Larger payloads go to `Blobs/<2-char prefix>/<sha256>`, and thumbnails to `Thumbnails/…`. Identical payloads are stored once. A file is deleted when nothing references it any more, and a sweep at launch removes orphaned files.
 - **Recovery**: if the store cannot be opened, it is renamed `History-unreadable-<timestamp>.store` (never deleted) and a fresh store is created. Diagnostics report this. If Application Support cannot be used at all, the app falls back to an in-memory store and says so.

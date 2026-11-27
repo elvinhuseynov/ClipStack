@@ -48,6 +48,9 @@ struct AdvancedSettingsPane: View {
                 InfoRow(title: "Duplicates merged", value: diagnostics.duplicateCount.formatted())
                 InfoRow(title: "Skipped", value: skippedSummary(diagnostics))
                 InfoRow(
+                    title: "Last panel open",
+                    value: diagnostics.lastPanelOpenDuration.map { "\(DiagnosticsCenter.milliseconds($0)) ms" } ?? "—")
+                InfoRow(
                     title: "Last capture",
                     value: diagnostics.lastCaptureAt.map { $0.formatted(date: .omitted, time: .standard) } ?? "—")
                 HStack {

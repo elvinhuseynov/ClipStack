@@ -1,5 +1,51 @@
 # Progress
 
+## 2026-11-27: Milestone 3, system integration
+
+### Done
+- **Global shortcut ⇧⌘V** (Carbon `RegisterEventHotKey`, no permission needed). It can be changed with a shortcut recorder in Settings › General, and registration errors are shown there.
+- **Automatic paste** into the app that was active when the panel opened:
+  - The item is written to the clipboard (self-marked, so no duplicate entry), the target app is re-activated if needed, and ⌘V is posted with the key code from the current keyboard layout.
+  - ⇧⌘⏎ and ⇧⌘1–9 paste as plain text.
+- **Copy-only fallbacks with a toast:**
+  - automatic paste turned off
+  - no Accessibility permission (the system prompt is shown once)
+  - secure input active (password fields)
+  - no target app
+  - the keystroke failed
+- **Settings › General:** Accessibility status with an Allow… button. The status refreshes when you return from System Settings.
+- **Launch at login** (`SMAppService`) showing the live system status, including "requires approval".
+- **Multiple displays:** the panel opens on the display under the mouse pointer. Fullscreen apps and Spaces are handled by the panel's collection behavior.
+- **Menu bar:** the shortcut is shown next to "Open Clipboard Panel".
+- Panel open time is shown in Settings › Advanced › Diagnostics.
+
+### Verification
+- `Scripts/verify.sh` passed: lint, warning-free Debug and Release builds, **141/141 tests** (17 new for M3).
+- Settings › General screenshot checked (light mode, demo).
+- The live Release build replaced the M1 instance:
+  - Your V1 history was migrated to V2 without triggering recovery.
+  - A copy of the pre-migration store was kept in `Backup-pre-v2-*` inside the data folder.
+  - The logs show "Registered global hotkey ⇧⌘V".
+
+### Measurements (Release build on this Mac unless noted)
+
+| Metric | Result | Target |
+|---|---|---|
+| Idle CPU (60 s, monitor + hotkey + prepared panel) | **0.17%** | < 1% |
+| Memory footprint | **23 MB** (was 15 MB in M1; the panel window is pre-built) | < 100 MB |
+| Panel open, first time (DEBUG demo, `--panel-benchmark`) | 65 ms (100 ms on a cold launch) | ~150 ms |
+| Panel open, subsequent | 25–31 ms | ~150 ms |
+
+### Not verified automatically (needs your hands, see TESTING.md rows 16–26)
+Pressing ⇧⌘V, real ⌘V delivery into other apps, the Accessibility grant and deny flows, fullscreen apps and Spaces, multiple displays, launch at login and sleep/wake. My session has no Accessibility access to press keys, and I deliberately never wrote to your clipboard.
+
+### Known limitations
+- The previous clipboard contents are not restored after a paste; the pasted item stays on the clipboard.
+- If the panel is opened while ClipStack's own Settings window is active, there is no target app, so the item is copied only.
+- Some apps bind ⇧⌘V to "Paste and Match Style". ClipStack's global shortcut takes priority; choose another combination in Settings if you need theirs.
+- Synthetic paste depends on the target app accepting ⌘V. A few apps (some remote desktops and games) may ignore it; copy-only still works.
+
+
 ## 2026-11-27: Milestone 2, clipboard panel and permanent pins
 
 ### Done

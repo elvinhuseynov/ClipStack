@@ -10,6 +10,11 @@ final class AppEnvironment {
     let diagnostics: DiagnosticsCenter
     let history: HistoryStore
     private(set) var accessStatus: PasteboardAccessStatus
+    /// Accessibility trust (needed for automatic paste). Refreshed by `refreshSystemStatus()`.
+    private(set) var accessibilityTrusted = AccessibilityPermission.isTrusted
+    private(set) var launchAtLoginStatus = LaunchAtLogin.status
+    /// Why the global shortcut could not be registered, if it could not.
+    private(set) var hotkeyError: String?
 
     @ObservationIgnored let repository: ClipboardRepository
     @ObservationIgnored let monitor: ClipboardMonitor
@@ -19,6 +24,9 @@ final class AppEnvironment {
     @ObservationIgnored private let retention: RetentionService
     @ObservationIgnored let panelModel: PanelViewModel
     @ObservationIgnored let panel: PanelController
+    @ObservationIgnored let hotkeys = HotkeyService()
+    @ObservationIgnored let pasteService: PasteService
+    @ObservationIgnored private let toast = ToastPresenter()
     @ObservationIgnored private lazy var settingsWindow = SettingsWindowController(environment: self)
     /// Demo mode (DEBUG): sample data in memory; the clipboard is never monitored.
     @ObservationIgnored let isDemo: Bool
@@ -60,6 +68,7 @@ final class AppEnvironment {
         let panelModel = PanelViewModel(repository: repository)
         self.panelModel = panelModel
         self.panel = PanelController(model: panelModel, settings: settings)
+        self.pasteService = PasteService(writer: writer)
 
         wire()
     }
@@ -127,6 +136,9 @@ final class AppEnvironment {
         panel.onShown = { [weak self] duration in
             self?.diagnostics.recordPanelOpen(duration)
         }
+        hotkeys.onPressed = { [weak self] in
+            self?.togglePanel()
+        }
         settings.onChange = { [weak self] change in
             guard let self else { return }
             switch change {
@@ -136,7 +148,9 @@ final class AppEnvironment {
                 retention.scheduleSoon()
             case .appearance:
                 applyAppearance()
-            case .monitoring, .capture, .menuBarIcon, .panel:
+            case .hotkey:
+                registerHotkey()
+            case .monitoring, .capture, .menuBarIcon, .panel, .paste:
                 break
             }
         }
@@ -149,6 +163,7 @@ final class AppEnvironment {
         if !isDemo {
             monitor.start(interval: settings.pollingInterval)
             retention.start()
+            registerHotkey()
         }
         panel.prepare()
         Task {
@@ -173,6 +188,7 @@ final class AppEnvironment {
     func stop() {
         monitor.stop()
         retention.stop()
+        hotkeys.unregister()
     }
 
     // MARK: Panel
@@ -185,11 +201,80 @@ final class AppEnvironment {
         panel.show()
     }
 
-    /// Milestone 2: selecting an item copies it to the clipboard and closes the panel.
-    /// Milestone 3 replaces this with automatic pasting into the previous application.
+    /// Puts the item on the clipboard and pastes it into the app that was active when the panel
+    /// opened. Falls back to copy-only (with a short explanation) when pasting is not possible.
     func paste(_ item: ClipboardItemSummary, mode: PasteMode) {
+        let target = panel.targetApplication.map(ApplicationPasteTarget.init)
         panel.hide()
-        Task { await history.copyToClipboard(item.id, plainTextOnly: mode == .plainText) }
+        Task {
+            let outcome: PasteService.Outcome
+            do {
+                let items = try await repository.pasteboardItems(for: item.id)
+                outcome = await pasteService.paste(
+                    items, plainText: mode == .plainText, target: target, autoPaste: settings.autoPaste)
+            } catch {
+                Log.app.error("Paste failed to load item: \(String(describing: error), privacy: .public)")
+                outcome = .failed
+            }
+            if outcome != .failed {
+                try? await repository.touch(id: item.id)
+                history.scheduleRefresh()
+            }
+            handle(outcome)
+        }
+    }
+
+    private func handle(_ outcome: PasteService.Outcome) {
+        Log.app.info("Paste outcome: \(String(describing: outcome), privacy: .public)")
+        if let message = outcome.toastMessage {
+            toast.show(message, symbol: outcome == .failed ? "exclamationmark.triangle" : "doc.on.clipboard")
+        }
+        // Ask for Accessibility automatically only once; afterwards the user can grant it from Settings.
+        if outcome == .copiedOnly(.accessibilityNotGranted), !settings.hasPromptedForAccessibility {
+            settings.hasPromptedForAccessibility = true
+            AccessibilityPermission.requestWithPrompt()
+        }
+    }
+
+    // MARK: Hotkey
+
+    func registerHotkey() {
+        guard !isDemo else { return }
+        do {
+            try hotkeys.register(settings.panelHotkey)
+            hotkeyError = nil
+        } catch {
+            hotkeyError = error.message
+            Log.app.error("Hotkey registration failed: \(error.message, privacy: .public)")
+        }
+    }
+
+    /// While the user records a new shortcut, the current one must not open the panel.
+    func suspendHotkey() {
+        hotkeys.unregister()
+    }
+
+    func resumeHotkey() {
+        registerHotkey()
+    }
+
+    // MARK: System status
+
+    func refreshSystemStatus() {
+        let trusted = AccessibilityPermission.isTrusted
+        if trusted != accessibilityTrusted { accessibilityTrusted = trusted }
+        let login = LaunchAtLogin.status
+        if login != launchAtLoginStatus { launchAtLoginStatus = login }
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try LaunchAtLogin.setEnabled(enabled)
+        } catch {
+            Log.app.error("Launch at login change failed: \(String(describing: error), privacy: .public)")
+            toast.show("Couldn't change Launch at Login", symbol: "exclamationmark.triangle")
+        }
+        refreshSystemStatus()
     }
 
     private func applyAppearance() {
@@ -213,6 +298,7 @@ final class AppEnvironment {
 
     func showSettings() {
         refreshAccessStatus()
+        refreshSystemStatus()
         settingsWindow.show()
     }
 

@@ -140,3 +140,30 @@ V2 adds `customTitle`, `titleSearchText` and `pinOrder`. `SchemaV1` stays frozen
 ## D20. Demo mode (DEBUG only)
 
 `--demo` runs with an in-memory store, sample items and a separate volatile settings domain, and never monitors the clipboard. `--show-panel`, `--panel-filter=` and `--appearance=` support screenshots. UI verification therefore never shows or reads the user's real clipboard history. The code is compiled out of Release builds.
+
+## D21. Global shortcut implementation (Milestone 3, confirms D12)
+
+The global shortcut is registered with `RegisterEventHotKey`. The C callback hops to the main actor with `assumeIsolated`; Carbon delivers application-target events on the main thread.
+
+- **Model:** the `Hotkey` model stores the key code, the modifiers and a display name. It is not called `KeyboardShortcut`, to avoid clashing with SwiftUI.
+- **Validation:** a shortcut must include ⌘, ⌥ or ⌃.
+- **Recording:** while you record a new shortcut, the current one is unregistered so it can be recorded rather than firing.
+- **Errors:** if registration fails, for example because the combination is taken, the reason appears in Settings.
+
+## D22. Automatic paste (Milestone 3)
+
+The paste sequence is:
+1. Always write the item to the clipboard first, with the self marker, so it is never recaptured.
+2. If automatic paste is on, Accessibility is trusted, a target app is known and secure input is off:
+   - Activate the target if it is not frontmost.
+   - Wait 100 ms.
+   - Check secure input again.
+   - Post ⌘V through `CGEvent` at `.cgSessionEventTap`. The flags are set explicitly to ⌘ only, so a held ⇧ from ⇧⌘⏎ doesn't turn it into "Paste and Match Style".
+
+The V key code is looked up in the current keyboard layout (`UCKeyTranslate`), with a fallback to the ANSI position. Every other case is a copy-only outcome with a toast explaining why. The Accessibility prompt is shown automatically once.
+
+The previous clipboard contents are **not** restored after pasting. The pasted item stays on the clipboard, matching normal copy-and-paste behaviour.
+
+## D23. Launch at login
+
+Launch at login uses `SMAppService.mainApp`. The toggle always shows the live system status, including "requires approval", rather than a stored flag.

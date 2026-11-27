@@ -25,7 +25,7 @@ Also delivered: **permanent pinned items** (titles, ordering, ⌘1–⌘9, menu 
 - Appearance and panel-position settings
 - Responsive with 10k items
 
-## Milestone 3: System integration
+## Milestone 3: System integration ✅
 - Global ⌘⇧V (Carbon `RegisterEventHotKey`), customizable
 - Auto-paste via a synthetic ⌘V, Accessibility onboarding, copy-only fallback, Secure Input detection
 - Paste as plain text (⌘⇧⏎)

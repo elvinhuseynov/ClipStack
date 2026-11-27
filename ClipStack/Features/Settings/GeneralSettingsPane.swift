@@ -30,12 +30,60 @@ struct GeneralSettingsPane: View {
                 }
             }
 
-            Section("Coming in Milestone 3") {
-                LabeledContent("Global shortcut", value: "⌘⇧V")
-                LabeledContent("Launch at login", value: "—")
-                LabeledContent("Automatic paste", value: "—")
+            Section {
+                LabeledContent("Open clipboard panel") {
+                    ShortcutRecorderView(environment: environment)
+                }
+                if let error = environment.hotkeyError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(DesignTokens.Palette.critical)
+                }
+            } header: {
+                Text("Keyboard shortcut")
+            } footer: {
+                Text("Works in every app. Click the shortcut, then press a new combination that includes ⌘, ⌥ or ⌃.")
+                    .settingsFootnote()
             }
-            .foregroundStyle(.secondary)
+
+            Section {
+                Toggle("Paste automatically into the app you were using", isOn: $settings.autoPaste)
+                LabeledContent("Accessibility permission") {
+                    HStack(spacing: DesignTokens.Spacing.s) {
+                        StatusBadge(
+                            text: environment.accessibilityTrusted ? "Allowed" : "Not allowed",
+                            tone: environment.accessibilityTrusted ? .healthy : (settings.autoPaste ? .warning : .neutral))
+                        if !environment.accessibilityTrusted {
+                            Button("Allow…") {
+                                AccessibilityPermission.requestWithPrompt()
+                                AccessibilityPermission.openSettings()
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("Pasting")
+            } footer: {
+                Text(
+                    "Automatic paste sends ⌘V to the app you were using, which macOS only allows with Accessibility permission. Without it, \(Brand.displayName) copies the item and you press ⌘V yourself. Password fields block automatic paste."
+                )
+                .settingsFootnote()
+            }
+
+            Section("Startup") {
+                Toggle(
+                    "Launch at login",
+                    isOn: Binding(
+                        get: { [.enabled, .requiresApproval].contains(environment.launchAtLoginStatus) },
+                        set: { environment.setLaunchAtLogin($0) }))
+                if environment.launchAtLoginStatus == .requiresApproval {
+                    HStack {
+                        Text("Approve \(Brand.displayName) in System Settings › Login Items.")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open Login Items…") { LaunchAtLogin.openLoginItemsSettings() }
+                    }
+                }
+            }
 
             Section {
                 InfoRow(title: "Version", value: Brand.version)
@@ -47,6 +95,11 @@ struct GeneralSettingsPane: View {
         .formStyle(.grouped)
         .scrollDisabled(true)
         .fixedSize(horizontal: false, vertical: true)
+        .onAppear { environment.refreshSystemStatus() }
+        // Pick up permission changes made in System Settings when the user comes back.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            environment.refreshSystemStatus()
+        }
     }
 }
 

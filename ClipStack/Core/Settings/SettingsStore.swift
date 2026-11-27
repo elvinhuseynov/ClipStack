@@ -11,6 +11,8 @@ final class SettingsStore {
         case menuBarIcon
         case appearance
         case panel
+        case hotkey
+        case paste
         case monitoring
         case pollingInterval
         case capture
@@ -24,6 +26,8 @@ final class SettingsStore {
         static let retention = RetentionPeriod.month
         static let panelPosition = PanelPosition.bottom
         static let appearance = AppearancePreference.system
+        static let panelHotkey = Hotkey.panelDefault
+        static let autoPaste = true
         static let duplicateHandling = DuplicateHandling.moveToTop
         static let sensitiveDetection = true
         static let pollingInterval: TimeInterval = 0.5
@@ -42,6 +46,9 @@ final class SettingsStore {
         static let retention = prefix + "retention"
         static let panelPosition = prefix + "panelPosition"
         static let appearance = prefix + "appearance"
+        static let panelHotkey = prefix + "panelHotkey"
+        static let autoPaste = prefix + "autoPaste"
+        static let hasPromptedForAccessibility = prefix + "hasPromptedForAccessibility"
         static let duplicateHandling = prefix + "duplicateHandling"
         static let excludedApplications = prefix + "excludedApplications"
         static let sensitiveDetection = prefix + "sensitiveDetection"
@@ -49,7 +56,8 @@ final class SettingsStore {
         static let pollingInterval = prefix + "pollingInterval"
 
         static let all = [
-            showMenuBarIcon, maxItems, maxStorageMB, retention, duplicateHandling, panelPosition, appearance,
+            showMenuBarIcon, maxItems, maxStorageMB, retention, duplicateHandling, panelPosition, appearance, panelHotkey,
+            autoPaste,
             excludedApplications, sensitiveDetection, isMonitoringPaused, pollingInterval,
         ]
     }
@@ -75,6 +83,18 @@ final class SettingsStore {
     }
     var appearance: AppearancePreference {
         didSet { store(appearance.rawValue, Key.appearance, .appearance) }
+    }
+    /// Global shortcut that opens and closes the clipboard panel.
+    var panelHotkey: Hotkey {
+        didSet { store(try? JSONEncoder().encode(panelHotkey), Key.panelHotkey, .hotkey) }
+    }
+    /// Paste into the previous app after choosing an item (needs Accessibility); otherwise copy only.
+    var autoPaste: Bool {
+        didSet { store(autoPaste, Key.autoPaste, .paste) }
+    }
+    /// The Accessibility prompt is shown automatically at most once; afterwards only from Settings.
+    var hasPromptedForAccessibility: Bool {
+        didSet { store(hasPromptedForAccessibility, Key.hasPromptedForAccessibility, .paste) }
     }
     var duplicateHandling: DuplicateHandling {
         didSet { store(duplicateHandling.rawValue, Key.duplicateHandling, .capture) }
@@ -117,6 +137,15 @@ final class SettingsStore {
             excludedApplications = DefaultExclusions.applications
         }
         sensitiveDetectionEnabled = defaults.object(forKey: Key.sensitiveDetection) as? Bool ?? Defaults.sensitiveDetection
+        if let data = defaults.data(forKey: Key.panelHotkey), let hotkey = try? JSONDecoder().decode(Hotkey.self, from: data),
+            hotkey.isValid
+        {
+            panelHotkey = hotkey
+        } else {
+            panelHotkey = Defaults.panelHotkey
+        }
+        autoPaste = defaults.object(forKey: Key.autoPaste) as? Bool ?? Defaults.autoPaste
+        hasPromptedForAccessibility = defaults.bool(forKey: Key.hasPromptedForAccessibility)
         isMonitoringPaused = defaults.object(forKey: Key.isMonitoringPaused) as? Bool ?? false
         let interval = defaults.object(forKey: Key.pollingInterval) as? Double ?? Defaults.pollingInterval
         pollingInterval = min(max(interval, 0.1), 5.0)
@@ -167,6 +196,8 @@ final class SettingsStore {
         retention = Defaults.retention
         panelPosition = Defaults.panelPosition
         appearance = Defaults.appearance
+        panelHotkey = Defaults.panelHotkey
+        autoPaste = Defaults.autoPaste
         duplicateHandling = Defaults.duplicateHandling
         excludedApplications = DefaultExclusions.applications
         sensitiveDetectionEnabled = Defaults.sensitiveDetection

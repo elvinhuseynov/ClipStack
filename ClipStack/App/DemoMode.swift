@@ -9,7 +9,7 @@
     /// Uses an in-memory store with sample items and a separate, volatile settings domain.
     /// The real clipboard is never monitored and real history is never opened.
     ///
-    /// Other arguments: `--show-panel`, `--panel-filter=<all|pinned|text|code|link|image|file>`,
+    /// Other arguments: `--show-panel`, `--show-settings`, `--panel-benchmark`, `--panel-filter=<all|pinned|text|code|link|image|file>`,
     /// `--appearance=<light|dark>`.
     enum DemoMode {
         static var isRequested: Bool { CommandLine.arguments.contains("--demo") }

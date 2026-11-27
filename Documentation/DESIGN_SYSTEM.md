@@ -94,3 +94,18 @@ Each kind gets its own preview:
 ## Settings
 
 Settings use native toolbar tabs (`NSTabViewController`, `.toolbar` style) and `Form` with `.formStyle(.grouped)`. Explanations go in footers in footnote style, written in plain language.
+
+## Card states (implemented in M2)
+
+| State | Treatment |
+|---|---|
+| Default | `cardFill` with a hairline `separator` border at 50% and a subtle shadow (no shadow with Increase Contrast) |
+| Selected | 2 pt accent-colour border; the strip scrolls to keep it visible |
+| Pending delete (pinned) | 2 pt red border plus a footer notice "Press ⌘⌫ again…" |
+| Pinned | Header badge: "⌘N" in an accent capsule for pins 1–9, otherwise a pin glyph |
+| Titled | The custom title as a semibold line under the header; the content preview follows |
+| Renaming | The title line becomes a rounded text field; ⏎ saves, ⎋ cancels |
+
+Filter chips are capsules: the selected chip has a 18% accent fill and semibold text, the others secondary text only. Empty states use a light 30 pt SF Symbol, a semibold title and one or two lines of secondary text.
+
+Toasts are a material capsule near the bottom of the active display, 13 pt medium text with an SF Symbol. They show for 1.8 s, never take focus, and are announced to VoiceOver.

@@ -137,6 +137,7 @@ final class PanelViewModel {
                     self.selectedID = page.first?.id
                 }
             } catch {
+                guard generation == self.generation, !Task.isCancelled else { return }
                 Log.storage.error("Panel load failed: \(String(describing: error), privacy: .public)")
             }
         }
