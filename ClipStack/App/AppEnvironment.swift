@@ -15,6 +15,9 @@ final class AppEnvironment {
     private(set) var launchAtLoginStatus = LaunchAtLogin.status
     /// Why the global shortcut could not be registered, if it could not.
     private(set) var hotkeyError: String?
+    /// Why the paste-queue shortcut could not be registered, if it could not.
+    private(set) var queueHotkeyError: String?
+    let queue = PasteQueue()
 
     @ObservationIgnored let repository: ClipboardRepository
     @ObservationIgnored let monitor: ClipboardMonitor
@@ -27,6 +30,8 @@ final class AppEnvironment {
     @ObservationIgnored let hotkeys = HotkeyService()
     @ObservationIgnored let pasteService: PasteService
     @ObservationIgnored private let toast = ToastPresenter()
+    @ObservationIgnored let recognition: RecognitionScheduler
+    @ObservationIgnored private lazy var snippetEditor = SnippetEditorController()
     @ObservationIgnored private lazy var settingsWindow = SettingsWindowController(environment: self)
     /// Demo mode (DEBUG): sample data in memory; the clipboard is never monitored.
     @ObservationIgnored let isDemo: Bool
@@ -69,6 +74,9 @@ final class AppEnvironment {
         self.panelModel = panelModel
         self.panel = PanelController(model: panelModel, settings: settings)
         self.pasteService = PasteService(writer: writer)
+        self.recognition = RecognitionScheduler(
+            repository: repository, isEnabled: { settings.recognizeText },
+            detectSensitive: { settings.sensitiveDetectionEnabled })
 
         wire()
     }
@@ -117,10 +125,11 @@ final class AppEnvironment {
             guard let self else { return }
             diagnostics.record(result)
             refreshAccessStatus()
-            if case .stored = result {
+            if case .stored(_, let kind) = result {
                 history.scheduleRefresh()
                 panelModel.historyDidChange(isVisible: panel.isVisible)
                 retention.scheduleSoon()
+                if kind == .image { recognition.schedule() }
             }
         }
         panelModel.onPaste = { [weak self] item, mode in
@@ -136,8 +145,33 @@ final class AppEnvironment {
         panel.onShown = { [weak self] duration in
             self?.diagnostics.recordPanelOpen(duration)
         }
-        hotkeys.onPressed = { [weak self] in
-            self?.togglePanel()
+        hotkeys.onPressed = { [weak self] slot in
+            switch slot {
+            case .panel: self?.togglePanel()
+            case .queueNext: self?.pasteNextInQueue()
+            }
+        }
+        queue.onChange = { [weak self] in
+            self?.updateQueueHotkey()
+        }
+        panelModel.onPasteMultiple = { [weak self] items, mode in
+            self?.pasteMultiple(items, mode: mode)
+        }
+        panelModel.onQueue = { [weak self] items, startNow in
+            self?.enqueue(items, startNow: startNow)
+        }
+        panelModel.onNewSnippet = { [weak self] in
+            self?.newSnippet()
+        }
+        panelModel.onEdit = { [weak self] item in
+            self?.edit(item)
+        }
+        panel.onCopyRecognizedText = { [weak self] text in
+            self?.copyText(text, message: "Recognized text copied")
+        }
+        recognition.onRecognized = { [weak self] in
+            guard let self else { return }
+            panelModel.historyDidChange(isVisible: panel.isVisible)
         }
         settings.onChange = { [weak self] change in
             guard let self else { return }
@@ -150,6 +184,8 @@ final class AppEnvironment {
                 applyAppearance()
             case .hotkey:
                 registerHotkey()
+            case .recognition:
+                if settings.recognizeText { recognition.schedule() } else { recognition.cancel() }
             case .monitoring, .capture, .menuBarIcon, .panel, .paste:
                 break
             }
@@ -168,10 +204,10 @@ final class AppEnvironment {
         panel.prepare()
         Task {
             do {
-                let normalized = try await repository.normalizePinOrder()
-                if normalized > 0 { Log.storage.info("Assigned pin order to \(normalized, privacy: .public) items") }
+                let fixed = try await repository.performMaintenance()
+                if fixed > 0 { Log.storage.info("Maintenance updated \(fixed, privacy: .public) items") }
             } catch {
-                Log.storage.error("Pin order normalisation failed: \(String(describing: error), privacy: .public)")
+                Log.storage.error("Maintenance failed: \(String(describing: error), privacy: .public)")
             }
             do {
                 let removed = try await repository.sweepOrphanedFiles()
@@ -181,6 +217,7 @@ final class AppEnvironment {
             }
             await history.refresh()
             await refreshStorageUsage()
+            if !isDemo { recognition.schedule() }
         }
         Log.app.info("\(Brand.displayName, privacy: .public) \(Brand.version, privacy: .public) started")
     }
@@ -188,7 +225,8 @@ final class AppEnvironment {
     func stop() {
         monitor.stop()
         retention.stop()
-        hotkeys.unregister()
+        hotkeys.unregisterAll()
+        recognition.cancel()
     }
 
     // MARK: Panel
@@ -224,10 +262,11 @@ final class AppEnvironment {
         }
     }
 
-    private func handle(_ outcome: PasteService.Outcome) {
+    private func handle(_ outcome: PasteService.Outcome, note: String? = nil) {
         Log.app.info("Paste outcome: \(String(describing: outcome), privacy: .public)")
         if let message = outcome.toastMessage {
-            toast.show(message, symbol: outcome == .failed ? "exclamationmark.triangle" : "doc.on.clipboard")
+            let text = note.map { "\(message) (\($0))" } ?? message
+            toast.show(text, symbol: outcome == .failed ? "exclamationmark.triangle" : "doc.on.clipboard")
         }
         // Ask for Accessibility automatically only once; afterwards the user can grant it from Settings.
         if outcome == .copiedOnly(.accessibilityNotGranted), !settings.hasPromptedForAccessibility {
@@ -241,21 +280,177 @@ final class AppEnvironment {
     func registerHotkey() {
         guard !isDemo else { return }
         do {
-            try hotkeys.register(settings.panelHotkey)
+            try hotkeys.register(settings.panelHotkey, for: .panel)
             hotkeyError = nil
         } catch {
             hotkeyError = error.message
             Log.app.error("Hotkey registration failed: \(error.message, privacy: .public)")
         }
+        updateQueueHotkey()
     }
 
-    /// While the user records a new shortcut, the current one must not open the panel.
+    /// The queue shortcut is registered only while a queue is active, so it never blocks the
+    /// combination for other apps the rest of the time.
+    private func updateQueueHotkey() {
+        guard !isDemo else { return }
+        guard queue.isActive else {
+            hotkeys.unregister(.queueNext)
+            return
+        }
+        guard hotkeys.registered[.queueNext] != settings.queueHotkey else { return }
+        do {
+            try hotkeys.register(settings.queueHotkey, for: .queueNext)
+            queueHotkeyError = nil
+        } catch {
+            queueHotkeyError = error.message
+            Log.app.error("Queue hotkey registration failed: \(error.message, privacy: .public)")
+        }
+    }
+
+    /// While the user records a new shortcut, existing ones must not fire.
     func suspendHotkey() {
-        hotkeys.unregister()
+        hotkeys.unregisterAll()
     }
 
     func resumeHotkey() {
         registerHotkey()
+    }
+
+    // MARK: Paste several items, paste queue
+
+    /// Several selected items: text-based items are pasted together, one per line; a selection that
+    /// includes images or files becomes a paste queue (the first item is pasted now).
+    func pasteMultiple(_ items: [ClipboardItemSummary], mode: PasteMode) {
+        guard items.contains(where: { !$0.kind.isTextual }) == false else {
+            enqueue(items, startNow: true)
+            return
+        }
+        let target = panel.targetApplication.map(ApplicationPasteTarget.init)
+        panel.hide()
+        Task {
+            var texts: [String] = []
+            for item in items {
+                if let representations = try? await repository.pasteboardItems(for: item.id),
+                    let text = ClipboardClassifier.plainText(from: representations)
+                {
+                    texts.append(text)
+                }
+            }
+            let combined = [
+                [PasteboardRepresentation(type: PasteboardTypes.plainText, data: Data(texts.joined(separator: "\n").utf8))]
+            ]
+            let outcome = await pasteService.paste(combined, plainText: true, target: target, autoPaste: settings.autoPaste)
+            handle(outcome, note: outcome == .pasted ? nil : "\(items.count) items")
+        }
+    }
+
+    /// Adds items to the paste queue. With `startNow`, replaces the queue and pastes the first item.
+    func enqueue(_ items: [ClipboardItemSummary], startNow: Bool) {
+        let entries = items.map(PasteQueue.Entry.init)
+        if startNow {
+            queue.start(entries)
+            let target = panel.targetApplication.map(ApplicationPasteTarget.init)
+            panel.hide()
+            pasteNextInQueue(target: target)
+        } else {
+            queue.append(entries)
+        }
+    }
+
+    /// Pastes the next queued item into the frontmost app (⌃⌘V by default).
+    func pasteNextInQueue(target explicitTarget: PasteTarget? = nil) {
+        guard let (entry, number, total) = queue.advance() else { return }
+        let target: PasteTarget? =
+            explicitTarget
+            ?? NSWorkspace.shared.frontmostApplication.flatMap {
+                $0.bundleIdentifier == Bundle.main.bundleIdentifier ? nil : ApplicationPasteTarget(application: $0)
+            }
+        Task {
+            guard let items = try? await repository.pasteboardItems(for: entry.itemID) else {
+                toast.show("Queued item \(number) no longer exists", symbol: "exclamationmark.triangle")
+                return
+            }
+            let outcome = await pasteService.paste(items, plainText: false, target: target, autoPaste: settings.autoPaste)
+            let progress = "\(number) of \(total)"
+            let hint = number < total ? " — \(settings.queueHotkey.displayString) for the next" : " — queue finished"
+            if outcome == .pasted {
+                toast.show("Pasted \(progress)\(hint)", symbol: "list.number")
+            } else {
+                handle(outcome, note: progress)
+            }
+        }
+    }
+
+    func clearQueue() {
+        queue.clear()
+    }
+
+    // MARK: Snippets
+
+    func newSnippet() {
+        panel.hide()
+        Task {
+            let collections = (try? await repository.collections()) ?? []
+            var draft = SnippetDraft()
+            if case .collection(let id) = panelModel.scope { draft.collectionID = id }
+            snippetEditor.open(draft, collections: collections) { draft in
+                await self.saveSnippet(draft)
+            }
+        }
+    }
+
+    func edit(_ item: ClipboardItemSummary) {
+        panel.hide()
+        Task {
+            guard let detail = try? await repository.detail(id: item.id) else { return }
+            let collections = (try? await repository.collections()) ?? []
+            let draft = SnippetDraft(
+                title: item.customTitle ?? "", text: detail.fullText ?? item.previewText, collectionID: nil,
+                editingID: item.id, hadRichText: item.hasRichText)
+            snippetEditor.open(draft, collections: collections) { draft in
+                await self.saveSnippet(draft)
+            }
+        }
+    }
+
+    /// Saves a snippet as a pinned item. Sensitive-content detection is not applied: the user typed it on purpose.
+    func saveSnippet(_ draft: SnippetDraft) async -> Bool {
+        let text = draft.text
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        var policy = settings.capturePolicy
+        policy.detectSensitiveContent = false
+        policy.isPaused = false
+        let snapshot = PasteboardSnapshot(
+            changeCount: 0, items: [[PasteboardRepresentation(type: PasteboardTypes.plainText, data: Data(text.utf8))]],
+            source: SourceApplication(bundleID: Brand.bundleIdentifier, name: "Snippet"), capturedAt: Date())
+        guard case .record(let record) = CaptureProcessor().process(snapshot, policy: policy) else {
+            toast.show("Couldn't save the snippet", symbol: "exclamationmark.triangle")
+            return false
+        }
+        do {
+            try await repository.saveSnippet(
+                record, title: draft.title, collectionID: draft.collectionID, replacing: draft.editingID)
+            history.scheduleRefresh()
+            panelModel.historyDidChange(isVisible: panel.isVisible)
+            toast.show(draft.editingID == nil ? "Snippet saved and pinned" : "Saved", symbol: "checkmark.circle")
+            return true
+        } catch {
+            Log.storage.error("Saving snippet failed: \(String(describing: error), privacy: .public)")
+            toast.show("Couldn't save the snippet", symbol: "exclamationmark.triangle")
+            return false
+        }
+    }
+
+    /// Collections were created, renamed, reordered or deleted outside the panel (Settings).
+    func collectionsDidChange() {
+        history.scheduleRefresh()
+        panelModel.historyDidChange(isVisible: panel.isVisible)
+    }
+
+    /// Copies plain text (not recorded in history).
+    func copyText(_ text: String, message: String) {
+        writer.write([[PasteboardRepresentation(type: PasteboardTypes.plainText, data: Data(text.utf8))]])
+        toast.show(message, symbol: "doc.on.clipboard")
     }
 
     // MARK: System status
@@ -296,10 +491,10 @@ final class AppEnvironment {
         diagnostics.storageUsage = try? await repository.storageUsage()
     }
 
-    func showSettings() {
+    func showSettings(tab: Int? = nil) {
         refreshAccessStatus()
         refreshSystemStatus()
-        settingsWindow.show()
+        settingsWindow.show(tab: tab)
     }
 
     func confirmClearHistory() {

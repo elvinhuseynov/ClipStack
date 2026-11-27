@@ -121,6 +121,7 @@ actor ClipboardRepository {
         let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         item.customTitle = trimmed.isEmpty ? nil : String(trimmed.prefix(200))
         item.titleSearchText = item.customTitle?.lowercased() ?? ""
+        Self.updateSearchIndex(item)
         try context.save()
     }
 
@@ -168,16 +169,15 @@ actor ClipboardRepository {
         try delete([item])
     }
 
-    /// Deletes history. With `keepPinned`, pinned items survive.
+    /// Deletes history. With `keepPermanent`, pinned items and items in collections survive.
     @discardableResult
-    func deleteAll(keepPinned: Bool) throws -> Int {
-        var descriptor = FetchDescriptor<ClipboardItem>()
-        if keepPinned {
-            descriptor.predicate = #Predicate { !$0.isPinned }
+    func deleteAll(keepPermanent: Bool) throws -> Int {
+        var items = try context.fetch(FetchDescriptor<ClipboardItem>())
+        if keepPermanent {
+            items = items.filter { !$0.isPinned && $0.collections.isEmpty }
         }
-        let items = try context.fetch(descriptor)
         try delete(items)
-        if !keepPinned {
+        if !keepPermanent {
             blobs.removeAll()
             thumbnails.removeAll()
         }
@@ -187,9 +187,13 @@ actor ClipboardRepository {
     /// Applies a retention policy. Returns the number of deleted items.
     @discardableResult
     func enforceRetention(_ policy: RetentionPolicy, now: Date = Date()) throws -> Int {
-        let items = try context.fetch(FetchDescriptor<ClipboardItem>())
+        var descriptor = FetchDescriptor<ClipboardItem>()
+        descriptor.relationshipKeyPathsForPrefetching = [\.collections]
+        let items = try context.fetch(descriptor)
         let candidates = items.map {
-            RetentionPlanner.Candidate(id: $0.id, lastCopiedAt: $0.lastCopiedAt, totalBytes: $0.totalBytes, isPinned: $0.isPinned)
+            RetentionPlanner.Candidate(
+                id: $0.id, lastCopiedAt: $0.lastCopiedAt, totalBytes: $0.totalBytes,
+                isPermanent: $0.isPinned || !$0.collections.isEmpty)
         }
         let ids = Set(RetentionPlanner.itemsToDelete(from: candidates, policy: policy, now: now))
         guard !ids.isEmpty else { return 0 }
@@ -221,33 +225,107 @@ actor ClipboardRepository {
 
     /// Items matching `query`: pinned items in pin order, everything else most recent first.
     func items(matching query: HistoryQuery, offset: Int = 0, limit: Int) throws -> [ClipboardItemSummary] {
-        var descriptor = FetchDescriptor<ClipboardItem>(predicate: Self.predicate(for: query), sortBy: Self.sort(for: query))
+        var descriptor = FetchDescriptor<ClipboardItem>(
+            predicate: try predicate(for: query), sortBy: Self.sort(for: query))
         descriptor.fetchOffset = max(offset, 0)
         descriptor.fetchLimit = limit
+        descriptor.relationshipKeyPathsForPrefetching = [\.collections]
         return try context.fetch(descriptor).map(ClipboardItemSummary.init)
     }
 
     func count(matching query: HistoryQuery) throws -> Int {
-        try context.fetchCount(FetchDescriptor<ClipboardItem>(predicate: Self.predicate(for: query)))
+        try context.fetchCount(FetchDescriptor<ClipboardItem>(predicate: try predicate(for: query)))
     }
 
     func pinnedSummaries(limit: Int = 100) throws -> [ClipboardItemSummary] {
         try items(matching: .pinned, limit: limit)
     }
 
-    static func predicate(for query: HistoryQuery) -> Predicate<ClipboardItem> {
-        let kinds = query.filter.kindRawValues
-        let anyKind = kinds.isEmpty
-        let firstKind = kinds.first ?? ""
-        let secondKind = kinds.count > 1 ? kinds[1] : firstKind
-        let pinnedOnly = query.filter == .pinned
-        let term = query.normalizedSearch
-        let noTerm = term.isEmpty
-        return #Predicate<ClipboardItem> { item in
-            (anyKind || item.kindRaw == firstKind || item.kindRaw == secondKind)
-                && (!pinnedOnly || item.isPinned)
-                && (noTerm || item.searchText.contains(term) || item.titleSearchText.contains(term))
+    private static let impossibleKind = "__none__"
+
+    /// The kinds a query may match (filter tab ∩ `type:` tokens); empty means any kind.
+    static func effectiveKinds(for query: HistoryQuery, parsed: SearchQuery) -> [String] {
+        let fromFilter = query.filter.kindRawValues
+        let fromSearch = parsed.kinds.map(\.rawValue)
+        let kinds: [String]
+        switch (fromFilter.isEmpty, fromSearch.isEmpty) {
+        case (true, true): return []
+        case (false, true): kinds = fromFilter
+        case (true, false): kinds = fromSearch
+        case (false, false):
+            let intersection = fromFilter.filter(fromSearch.contains)
+            kinds = intersection.isEmpty ? [impossibleKind] : intersection
         }
+        return kinds
+    }
+
+    private func predicate(for query: HistoryQuery) throws -> Predicate<ClipboardItem> {
+        let members: [UUID]?
+        if let collectionID = query.collectionID {
+            members = try collection(withID: collectionID)?.items.map(\.id) ?? []
+        } else {
+            members = nil
+        }
+        return Self.predicate(for: query, collectionMembers: members)
+    }
+
+    /// Builds the fetch predicate. Empty terms and an empty app filter are skipped explicitly:
+    /// SwiftData evaluates `contains("")` as false (Core Data `CONTAINS` semantics).
+    static func predicate(for query: HistoryQuery, collectionMembers: [UUID]?) -> Predicate<ClipboardItem> {
+        let parsed = query.parsedSearch
+        let effective = effectiveKinds(for: query, parsed: parsed)
+        let kinds: [String] = effective.isEmpty ? ContentKind.allCases.map(\.rawValue) : effective
+        let pinnedOnly = query.filter == .pinned || parsed.pinnedOnly
+        let terms = parsed.terms + Array(repeating: "", count: max(SearchQuery.maxTerms - parsed.terms.count, 0))
+        let term1 = terms[0]
+        let term2 = terms[1]
+        let term3 = terms[2]
+        let term4 = terms[3]
+        let app = parsed.app ?? ""
+        let after = parsed.after ?? Date.distantPast
+        let before = parsed.before ?? Date.distantFuture
+        let anyCollection = collectionMembers == nil
+        let members = collectionMembers ?? []
+
+        // Built from explicit expression builders (what `#Predicate` expands to), one typed
+        // sub-expression at a time: as a single macro expression this many clauses do not type-check in time.
+        return Predicate<ClipboardItem>({ item in
+            typealias P = PredicateExpressions
+            let kindMatch = P.build_contains(P.build_Arg(kinds), P.build_KeyPath(root: item, keyPath: \ClipboardItem.kindRaw))
+            let collectionMatch = P.build_Disjunction(
+                lhs: P.build_Arg(anyCollection),
+                rhs: P.build_contains(P.build_Arg(members), P.build_KeyPath(root: item, keyPath: \ClipboardItem.id)))
+            let pinnedMatch = P.build_Disjunction(
+                lhs: P.build_Arg(!pinnedOnly), rhs: P.build_KeyPath(root: item, keyPath: \ClipboardItem.isPinned))
+            let appMatch = P.build_Disjunction(
+                lhs: P.build_Arg(app.isEmpty),
+                rhs: P.build_contains(P.build_KeyPath(root: item, keyPath: \ClipboardItem.sourceSearchText), P.build_Arg(app)))
+            let afterMatch = P.build_Comparison(
+                lhs: P.build_KeyPath(root: item, keyPath: \ClipboardItem.lastCopiedAt), rhs: P.build_Arg(after),
+                op: .greaterThanOrEqual)
+            let beforeMatch = P.build_Comparison(
+                lhs: P.build_KeyPath(root: item, keyPath: \ClipboardItem.lastCopiedAt), rhs: P.build_Arg(before),
+                op: .lessThan)
+            let term1Match = P.build_Disjunction(
+                lhs: P.build_Arg(term1.isEmpty),
+                rhs: P.build_contains(P.build_KeyPath(root: item, keyPath: \ClipboardItem.searchIndex), P.build_Arg(term1)))
+            let term2Match = P.build_Disjunction(
+                lhs: P.build_Arg(term2.isEmpty),
+                rhs: P.build_contains(P.build_KeyPath(root: item, keyPath: \ClipboardItem.searchIndex), P.build_Arg(term2)))
+            let term3Match = P.build_Disjunction(
+                lhs: P.build_Arg(term3.isEmpty),
+                rhs: P.build_contains(P.build_KeyPath(root: item, keyPath: \ClipboardItem.searchIndex), P.build_Arg(term3)))
+            let term4Match = P.build_Disjunction(
+                lhs: P.build_Arg(term4.isEmpty),
+                rhs: P.build_contains(P.build_KeyPath(root: item, keyPath: \ClipboardItem.searchIndex), P.build_Arg(term4)))
+
+            let scope = P.build_Conjunction(lhs: P.build_Conjunction(lhs: kindMatch, rhs: collectionMatch), rhs: pinnedMatch)
+            let source = P.build_Conjunction(lhs: appMatch, rhs: P.build_Conjunction(lhs: afterMatch, rhs: beforeMatch))
+            let text = P.build_Conjunction(
+                lhs: P.build_Conjunction(lhs: term1Match, rhs: term2Match),
+                rhs: P.build_Conjunction(lhs: term3Match, rhs: term4Match))
+            return P.build_Conjunction(lhs: P.build_Conjunction(lhs: scope, rhs: source), rhs: text)
+        })
     }
 
     static func sort(for query: HistoryQuery) -> [SortDescriptor<ClipboardItem>] {
@@ -300,6 +378,201 @@ actor ClipboardRepository {
             blobBytes: blobs.totalSize,
             thumbnailBytes: thumbnails.totalSize
         )
+    }
+
+    // MARK: Collections
+
+    func collections() throws -> [CollectionSummary] {
+        var descriptor = FetchDescriptor<ClipboardCollection>(
+            sortBy: [SortDescriptor(\.order), SortDescriptor(\.createdAt)])
+        descriptor.relationshipKeyPathsForPrefetching = [\.items]
+        return try context.fetch(descriptor).map {
+            CollectionSummary(id: $0.id, name: $0.name, order: $0.order, itemCount: $0.items.count)
+        }
+    }
+
+    @discardableResult
+    func createCollection(name: String) throws -> UUID {
+        let order = (try context.fetch(FetchDescriptor<ClipboardCollection>()).map(\.order).max() ?? 0) + 1
+        let collection = ClipboardCollection(name: Self.cleanName(name), order: order)
+        context.insert(collection)
+        try context.save()
+        return collection.id
+    }
+
+    func renameCollection(id: UUID, to name: String) throws {
+        guard let collection = try collection(withID: id) else { throw RepositoryError.itemNotFound }
+        collection.name = Self.cleanName(name)
+        try context.save()
+    }
+
+    /// Deletes the collection only. Its items stay in history (and become subject to retention unless pinned).
+    func deleteCollection(id: UUID) throws {
+        guard let collection = try collection(withID: id) else { return }
+        context.delete(collection)
+        try context.save()
+    }
+
+    func moveCollection(id: UUID, toIndex index: Int) throws {
+        var all = try context.fetch(
+            FetchDescriptor<ClipboardCollection>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.createdAt)]))
+        guard let from = all.firstIndex(where: { $0.id == id }) else { return }
+        let moved = all.remove(at: from)
+        all.insert(moved, at: min(max(index, 0), all.count))
+        for (position, collection) in all.enumerated() { collection.order = Double(position + 1) }
+        try context.save()
+    }
+
+    /// Adds or removes items from a collection.
+    func setMembership(itemIDs: [UUID], collectionID: UUID, isMember: Bool) throws {
+        guard let collection = try collection(withID: collectionID) else { throw RepositoryError.itemNotFound }
+        for id in itemIDs {
+            guard let item = try item(withID: id) else { continue }
+            let contains = item.collections.contains { $0.id == collectionID }
+            if isMember, !contains {
+                item.collections.append(collection)
+            } else if !isMember, contains {
+                item.collections.removeAll { $0.id == collectionID }
+            }
+        }
+        try context.save()
+    }
+
+    private func collection(withID id: UUID) throws -> ClipboardCollection? {
+        var descriptor = FetchDescriptor<ClipboardCollection>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try context.fetch(descriptor).first
+    }
+
+    private static func cleanName(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Untitled Collection" : String(trimmed.prefix(80))
+    }
+
+    // MARK: Snippets
+
+    /// Saves a snippet written by the user. Snippets are pinned (permanent) and marked as snippets.
+    ///
+    /// - Parameter replacing: an existing item whose content is replaced (editing); `nil` creates
+    ///   a new item, or merges into an existing item with identical content.
+    @discardableResult
+    func saveSnippet(_ record: CaptureRecord, title: String?, collectionID: UUID?, replacing: UUID?) throws -> UUID {
+        let item: ClipboardItem
+        if let replacing, let existing = try self.item(withID: replacing) {
+            let released = removeRepresentations(of: existing)
+            existing.contentHash = record.contentHash
+            try apply(record, to: existing)
+            existing.lastCopiedAt = record.capturedAt
+            try context.save()
+            deleteUnreferenced(released)
+            item = existing
+        } else {
+            let id = try upsert(record, duplicateHandling: .moveToTop).id
+            guard let created = try self.item(withID: id) else { throw RepositoryError.itemNotFound }
+            created.isSnippet = true
+            item = created
+        }
+        try setTitle(title, id: item.id)
+        if !item.isPinned { try setPinned(true, id: item.id) }
+        if let collectionID { try setMembership(itemIDs: [item.id], collectionID: collectionID, isMember: true) }
+        try context.save()
+        return item.id
+    }
+
+    // MARK: Text recognition
+
+    /// The next image waiting for text recognition, with its image bytes.
+    func nextPendingRecognition() throws -> (id: UUID, imageData: Data)? {
+        let image = ContentKind.image.rawValue
+        let pending = OCRStatus.pending.rawValue
+        var descriptor = FetchDescriptor<ClipboardItem>(
+            predicate: #Predicate { $0.kindRaw == image && $0.ocrStatus == pending },
+            sortBy: [SortDescriptor(\.lastCopiedAt, order: .reverse)])
+        descriptor.fetchLimit = 1
+        guard let item = try context.fetch(descriptor).first else { return nil }
+        let data = try pasteboardItems(for: item.id).flatMap { $0 }
+            .first { PasteboardTypes.imageTypes.contains($0.type) }?.data
+        guard let data, !data.isEmpty else {
+            item.ocrStatus = OCRStatus.skipped.rawValue
+            try context.save()
+            return try nextPendingRecognition()
+        }
+        return (item.id, data)
+    }
+
+    /// Stores recognised text and makes it searchable. `nil` marks the image as skipped.
+    func setRecognizedText(_ text: String?, id: UUID) throws {
+        guard let item = try item(withID: id) else { return }
+        let cleaned = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if cleaned.isEmpty {
+            item.recognizedText = nil
+            item.ocrStatus = OCRStatus.skipped.rawValue
+        } else {
+            let capped = String(cleaned.prefix(ClipboardClassifier.searchLimit))
+            item.recognizedText = capped
+            item.searchText = capped.lowercased()
+            Self.updateSearchIndex(item)
+            if item.previewText.isEmpty { item.previewText = String(capped.prefix(ClipboardClassifier.previewLimit)) }
+            item.ocrStatus = OCRStatus.done.rawValue
+        }
+        try context.save()
+    }
+
+    func pendingRecognitionCount() throws -> Int {
+        let image = ContentKind.image.rawValue
+        let pending = OCRStatus.pending.rawValue
+        return try context.fetchCount(
+            FetchDescriptor<ClipboardItem>(predicate: #Predicate { $0.kindRaw == image && $0.ocrStatus == pending }))
+    }
+
+    // MARK: Maintenance
+
+    /// One-off fixes after a schema migration: pin order for V1 pins, source search text for V2 items.
+    @discardableResult
+    func performMaintenance() throws -> Int {
+        var changed = try normalizePinOrder()
+        let items = try context.fetch(
+            FetchDescriptor<ClipboardItem>(predicate: #Predicate { $0.sourceSearchText == "" || $0.searchIndex == "" }))
+        for item in items {
+            if item.sourceSearchText.isEmpty, item.sourceAppName != nil || item.sourceBundleID != nil {
+                item.sourceSearchText = Self.sourceSearchText(name: item.sourceAppName, bundleID: item.sourceBundleID)
+            }
+            if item.searchIndex.isEmpty { Self.updateSearchIndex(item) }
+            changed += 1
+        }
+        if context.hasChanges { try context.save() }
+        return changed
+    }
+
+    private static func updateSearchIndex(_ item: ClipboardItem) {
+        item.searchIndex = item.titleSearchText.isEmpty ? item.searchText : item.titleSearchText + "\n" + item.searchText
+    }
+
+    static func sourceSearchText(name: String?, bundleID: String?) -> String {
+        [name, bundleID].compactMap { $0?.lowercased() }.joined(separator: " ")
+    }
+
+    // MARK: Detail
+
+    func detail(id: UUID) throws -> ItemDetail? {
+        guard let item = try item(withID: id) else { return nil }
+        let items = try pasteboardItems(for: id)
+        var fullText: String?
+        if item.kind.isTextual, let text = ClipboardClassifier.plainText(from: items) {
+            fullText = text.count > 200_000 ? String(text.prefix(200_000)) + "\n…" : text
+        }
+        let fileURLs = items.compactMap { representations in
+            representations.first { $0.type == PasteboardTypes.fileURL }.flatMap { ClipboardClassifier.fileURL(from: $0.data) }
+        }
+        return ItemDetail(
+            summary: ClipboardItemSummary(item), fullText: fullText, fileURLs: fileURLs,
+            recognizedText: item.recognizedText,
+            collectionNames: item.collections.sorted { $0.order < $1.order }.map(\.name))
+    }
+
+    /// Full-size image bytes for the preview.
+    func imageData(id: UUID) throws -> Data? {
+        try pasteboardItems(for: id).flatMap { $0 }.first { PasteboardTypes.imageTypes.contains($0.type) }?.data
     }
 
     // MARK: Private
@@ -365,8 +638,18 @@ actor ClipboardRepository {
         item.kindRaw = classification.kind.rawValue
         item.previewText = classification.previewText
         item.searchText = classification.searchText
+        Self.updateSearchIndex(item)
         item.sourceBundleID = record.source?.bundleID
         item.sourceAppName = record.source?.name
+        item.sourceSearchText = Self.sourceSearchText(name: record.source?.name, bundleID: record.source?.bundleID)
+        if classification.kind == .image {
+            // New image content: recognise its text again (the scheduler picks pending items up).
+            item.ocrStatus = OCRStatus.pending.rawValue
+            item.recognizedText = nil
+        } else {
+            item.ocrStatus = OCRStatus.done.rawValue
+            item.recognizedText = nil
+        }
         item.totalBytes = totalBytes
         item.imageWidth = classification.imageWidth
         item.imageHeight = classification.imageHeight

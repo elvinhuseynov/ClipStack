@@ -114,12 +114,12 @@ final class ClipboardRepositoryTests: XCTestCase {
         try await repository.upsert(Fixtures.textRecord("drop 2"), duplicateHandling: .moveToTop)
         try await repository.setPinned(true, id: pinned)
 
-        let clearedUnpinned = try await repository.deleteAll(keepPinned: true)
+        let clearedUnpinned = try await repository.deleteAll(keepPermanent: true)
         XCTAssertEqual(clearedUnpinned, 2)
         let remainingIDs = try await repository.summaries().map(\.id)
         XCTAssertEqual(remainingIDs, [pinned])
 
-        let clearedAll = try await repository.deleteAll(keepPinned: false)
+        let clearedAll = try await repository.deleteAll(keepPermanent: false)
         XCTAssertEqual(clearedAll, 1)
         let finalCount = try await repository.count()
         XCTAssertEqual(finalCount, 0)

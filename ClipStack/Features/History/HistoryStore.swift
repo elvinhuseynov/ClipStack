@@ -13,6 +13,8 @@ final class HistoryStore {
     private(set) var recent: [ClipboardItemSummary] = []
     /// Pinned items in pin order, for the menu bar.
     private(set) var pinned: [ClipboardItemSummary] = []
+    /// Collections with their most recent items, for the menu bar.
+    private(set) var collections: [(collection: CollectionSummary, items: [ClipboardItemSummary])] = []
     private(set) var totalCount = 0
 
     @ObservationIgnored private let repository: ClipboardRepository
@@ -32,6 +34,12 @@ final class HistoryStore {
             recent = try await items
             pinned = try await pins
             totalCount = try await count
+            var grouped: [(collection: CollectionSummary, items: [ClipboardItemSummary])] = []
+            for collection in try await repository.collections() {
+                let members = try await repository.items(matching: .collection(collection.id), limit: Self.pinnedMenuLimit)
+                grouped.append((collection, members))
+            }
+            collections = grouped
         } catch {
             Log.storage.error("History refresh failed: \(String(describing: error), privacy: .public)")
         }
@@ -77,7 +85,7 @@ final class HistoryStore {
     /// Deletes all unpinned items. Pinned items are permanent and must be unpinned to be deleted.
     func clearHistory() async {
         do {
-            let removed = try await repository.deleteAll(keepPinned: true)
+            let removed = try await repository.deleteAll(keepPermanent: true)
             Log.storage.info("Cleared \(removed, privacy: .public) items")
         } catch {
             Log.storage.error("Clear failed: \(String(describing: error), privacy: .public)")

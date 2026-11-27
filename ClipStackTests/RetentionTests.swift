@@ -8,7 +8,7 @@ final class RetentionTests: XCTestCase {
     private func candidate(_ index: Int, ageDays: Double, bytes: Int = 10, pinned: Bool = false) -> RetentionPlanner.Candidate {
         RetentionPlanner.Candidate(
             id: UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", index))!,
-            lastCopiedAt: now.addingTimeInterval(-ageDays * 86_400), totalBytes: bytes, isPinned: pinned)
+            lastCopiedAt: now.addingTimeInterval(-ageDays * 86_400), totalBytes: bytes, isPermanent: pinned)
     }
 
     private func policy(

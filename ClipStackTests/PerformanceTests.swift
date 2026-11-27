@@ -43,8 +43,9 @@ final class PerformanceTests: XCTestCase {
         XCTAssertEqual(firstPage.count, PanelViewModel.pageSize)
 
         start = ContinuousClock.now
-        let searchPage = try await repository.items(matching: HistoryQuery(search: "number 512"), limit: PanelViewModel.pageSize)
-        let searchCount = try await repository.count(matching: HistoryQuery(search: "number 512"))
+        let searchPage = try await repository.items(
+            matching: HistoryQuery(search: "\"number 512\""), limit: PanelViewModel.pageSize)
+        let searchCount = try await repository.count(matching: HistoryQuery(search: "\"number 512\""))
         let searchMs = elapsedMilliseconds(start)
         XCTAssertEqual(searchCount, 11)  // 512 and 5120–5129
         XCTAssertEqual(searchPage.count, 11)

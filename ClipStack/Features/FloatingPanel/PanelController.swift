@@ -8,8 +8,11 @@ final class PanelController: NSObject, NSWindowDelegate {
     let model: PanelViewModel
     /// Called with the time from the show request until the panel was on screen.
     var onShown: ((Duration) -> Void)?
+    /// Close when another window or app takes focus (normal behaviour). Disabled only for DEBUG screenshots.
+    var hidesOnResignKey = true
 
     private let settings: SettingsStore
+    private let preview: PreviewController
     private var panel: FloatingPanel?
     private var keyMonitor: Any?
     /// The application that was active when the panel opened; paste goes back to it.
@@ -18,8 +21,16 @@ final class PanelController: NSObject, NSWindowDelegate {
     init(model: PanelViewModel, settings: SettingsStore) {
         self.model = model
         self.settings = settings
+        self.preview = PreviewController(repository: model.repository)
         super.init()
         model.onClose = { [weak self] in self?.hide() }
+        model.onPreviewChange = { [weak self] id in self?.updatePreview(id) }
+    }
+
+    /// Lets the preview's "Copy Text" button write to the clipboard.
+    var onCopyRecognizedText: ((String) -> Void)? {
+        get { preview.state.onCopyText }
+        set { preview.state.onCopyText = newValue }
     }
 
     var isVisible: Bool { panel?.isVisible ?? false }
@@ -61,6 +72,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     func hide() {
         removeKeyMonitor()
+        preview.hide()
         guard let panel, panel.isVisible else { return }
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if reduceMotion {
@@ -75,11 +87,45 @@ final class PanelController: NSObject, NSWindowDelegate {
         }
     }
 
+    private func updatePreview(_ id: UUID?) {
+        guard let id, let panel, panel.isVisible else {
+            preview.hide()
+            return
+        }
+        preview.show(itemID: id, beside: panel.frame, on: panel.screen ?? Self.activeScreen())
+    }
+
+    /// ⌘L: a menu of collections for the selection (✓ all selected items are in it, – some are).
+    private func showCollectionsMenu() {
+        guard let panel, let contentView = panel.contentView, !model.selectedItems.isEmpty else { return }
+        let menu = NSMenu(title: "Collections")
+        menu.autoenablesItems = false
+        for collection in model.collections {
+            let membership = model.membership(of: collection.id)
+            let item = NSMenuItem(title: collection.name, action: nil, keyEquivalent: "")
+            item.state = membership.all ? .on : (membership.some ? .mixed : .off)
+            item.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+            let id = collection.id
+            item.target = MenuAction.shared
+            item.action = #selector(MenuAction.perform(_:))
+            item.representedObject = MenuAction.Handler { [weak self] in self?.model.toggleSelectedMembership(in: id) }
+            menu.addItem(item)
+        }
+        if !model.collections.isEmpty { menu.addItem(.separator()) }
+        let create = NSMenuItem(title: "New Collection…", action: #selector(MenuAction.perform(_:)), keyEquivalent: "")
+        create.target = MenuAction.shared
+        create.representedObject = MenuAction.Handler { [weak self] in self?.model.beginNewCollection() }
+        menu.addItem(create)
+
+        let point = NSPoint(x: contentView.bounds.minX + 24, y: contentView.bounds.maxY - 56)
+        menu.popUp(positioning: nil, at: point, in: contentView)
+    }
+
     // MARK: NSWindowDelegate
 
     /// Clicking anywhere outside the panel closes it.
     func windowDidResignKey(_ notification: Notification) {
-        hide()
+        if hidesOnResignKey { hide() }
     }
 
     // MARK: Private
@@ -120,10 +166,10 @@ final class PanelController: NSObject, NSWindowDelegate {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = Int(event.keyCode)
 
-        if model.renamingID != nil {
-            // The title editor handles everything except Escape (Return commits via the text field).
+        if model.isEditingText {
+            // Inline editors handle everything except Escape (Return commits via the text field).
             if key == kVK_Escape {
-                model.cancelRename()
+                model.handleEscape()
                 return true
             }
             return false
@@ -136,6 +182,10 @@ final class PanelController: NSObject, NSWindowDelegate {
             model.moveSelection(by: -1)
         case (kVK_RightArrow, []):
             model.moveSelection(by: 1)
+        case (kVK_LeftArrow, [.shift]):
+            model.moveSelection(by: -1, extend: true)
+        case (kVK_RightArrow, [.shift]):
+            model.moveSelection(by: 1, extend: true)
         case (kVK_LeftArrow, [.option]):
             model.moveSelectedPin(by: -1)
         case (kVK_RightArrow, [.option]):
@@ -144,6 +194,8 @@ final class PanelController: NSObject, NSWindowDelegate {
             model.pasteSelected(mode: .original)
         case (kVK_Return, [.command, .shift]), (kVK_ANSI_KeypadEnter, [.command, .shift]):
             model.pasteSelected(mode: .plainText)
+        case (kVK_Return, [.option]), (kVK_ANSI_KeypadEnter, [.option]):
+            model.queueSelected(startNow: true)
         case (kVK_Tab, []):
             model.cycleFilter(by: 1)
         case (kVK_Tab, [.shift]):
@@ -176,10 +228,30 @@ final class PanelController: NSObject, NSWindowDelegate {
         case "f": model.requestSearchFocus()
         case "p": model.togglePinSelected()
         case "r": model.beginRenameSelected()
+        case "y": model.togglePreview()
+        case "l": showCollectionsMenu()
+        case "n": model.newSnippet()
+        case "e": model.editSelected()
+        case "j": model.queueSelected(startNow: false)
         case ",":
             model.onOpenSettings?()
         default: return false
         }
         return true
+    }
+}
+
+/// Target for AppKit menu items built in code; runs the closure stored in `representedObject`.
+@MainActor
+final class MenuAction: NSObject {
+    static let shared = MenuAction()
+
+    final class Handler: NSObject {
+        let action: () -> Void
+        init(_ action: @escaping () -> Void) { self.action = action }
+    }
+
+    @objc func perform(_ sender: NSMenuItem) {
+        (sender.representedObject as? Handler)?.action()
     }
 }

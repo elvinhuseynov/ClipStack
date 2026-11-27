@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -14,6 +15,13 @@ struct ClipboardPanelView: View {
                 header
                 content(cardSize: cardSize)
                     .frame(height: cardSize.height)
+                    .overlay(alignment: .top) {
+                        if model.isCreatingCollection {
+                            NewCollectionField(
+                                itemCount: model.selectedItems.count,
+                                onCommit: { model.commitNewCollection($0) })
+                        }
+                    }
                 footer
             }
             .padding(.horizontal, DesignTokens.Spacing.l + 2)
@@ -29,23 +37,37 @@ struct ClipboardPanelView: View {
             HStack(spacing: DesignTokens.Spacing.s) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("Search clipboard", text: $model.search)
+                TextField("Search  (app: type: is:pinned)", text: $model.search)
                     .textFieldStyle(.plain)
                     .font(DesignTokens.Typography.search)
                     .focused($searchFocused)
                     .accessibilityLabel("Search clipboard history")
+                    .help(
+                        "Words must all match. Filters: app:, type:, is:pinned, after:, before: (e.g. after:7d), \"exact phrase\""
+                    )
             }
             .padding(.horizontal, DesignTokens.Spacing.m)
             .frame(height: 32)
-            .frame(maxWidth: 340)
+            .frame(minWidth: 240, maxWidth: 340)
             .background(
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.medium, style: .continuous)
                     .fill(Color.primary.opacity(0.07))
             )
 
-            FilterBar(selection: $model.filter)
+            ScopeBar(model: model)
 
-            Spacer(minLength: 0)
+            Button {
+                model.newSnippet()
+            } label: {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 14))
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("New Snippet (⌘N)")
+            .accessibilityLabel("New snippet")
 
             Button {
                 model.onOpenSettings?()
@@ -75,10 +97,12 @@ struct ClipboardPanelView: View {
                         ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                             ClipboardCardView(
                                 item: item,
-                                isSelected: item.id == model.selectedID,
+                                isSelected: model.isSelected(item.id),
+                                isCursor: item.id == model.selectedID,
+                                selectionNumber: model.selectionNumber(for: item.id),
                                 quickNumber: model.quickNumber(for: item.id),
                                 isRenaming: model.renamingID == item.id,
-                                isPendingDelete: model.pendingDeleteID == item.id,
+                                isPendingDelete: model.pendingDeleteIDs.contains(item.id),
                                 now: model.now,
                                 thumbnails: model.thumbnails,
                                 onCommitRename: { model.commitRename($0) }
@@ -89,7 +113,11 @@ struct ClipboardPanelView: View {
                                 model.select(item.id)
                                 model.pasteSelected()
                             }
-                            .onTapGesture { model.select(item.id) }
+                            .onTapGesture {
+                                // ⌘-click or ⇧-click adds to (or removes from) the selection.
+                                let modifiers = NSEvent.modifierFlags
+                                model.select(item.id, toggle: modifiers.contains(.command) || modifiers.contains(.shift))
+                            }
                             .contextMenu { contextMenu(for: item) }
                             .modifier(PinReorderModifier(model: model, item: item, index: index))
                         }
@@ -103,33 +131,74 @@ struct ClipboardPanelView: View {
                         scroller.scrollTo(id, anchor: nil)
                     }
                 }
-                .onChange(of: model.filter) { _, _ in
+                .onChange(of: model.scope) { _, _ in
                     if let first = model.items.first?.id { scroller.scrollTo(first, anchor: .leading) }
                 }
             }
         }
     }
 
+    /// Actions apply to the whole selection when the clicked card is part of it.
+    private func target(_ item: ClipboardItemSummary) {
+        if !model.isSelected(item.id) { model.select(item.id) }
+    }
+
     @ViewBuilder
     private func contextMenu(for item: ClipboardItemSummary) -> some View {
-        Button("Paste") {
-            model.select(item.id)
+        let count = model.isSelected(item.id) ? max(model.selectedItems.count, 1) : 1
+        let suffix = count > 1 ? " \(count) Items" : ""
+        Button("Paste\(suffix)") {
+            target(item)
             model.pasteSelected()
         }
         Button("Paste as Plain Text") {
-            model.select(item.id)
+            target(item)
             model.pasteSelected(mode: .plainText)
+        }
+        Button("Add to Paste Queue") {
+            target(item)
+            model.queueSelected(startNow: false)
         }
         Divider()
         Button(item.isPinned ? "Unpin" : "Pin") {
-            model.select(item.id)
+            target(item)
             model.togglePinSelected()
+        }
+        Menu("Collections") {
+            ForEach(model.collections) { collection in
+                Button {
+                    target(item)
+                    model.toggleSelectedMembership(in: collection.id)
+                } label: {
+                    if item.collectionIDs.contains(collection.id) {
+                        Label(collection.name, systemImage: "checkmark")
+                    } else {
+                        Text(collection.name)
+                    }
+                }
+            }
+            if !model.collections.isEmpty { Divider() }
+            Button("New Collection…") {
+                target(item)
+                model.beginNewCollection()
+            }
         }
         Button("Rename…") {
             model.select(item.id)
             model.beginRenameSelected()
         }
-        if item.isPinned && model.filter == .pinned && model.search.isEmpty {
+        if item.kind.isTextual {
+            Button("Edit…") {
+                model.select(item.id)
+                model.editSelected()
+            }
+        }
+        Button("Preview") {
+            model.select(item.id)
+            if !model.isPreviewOpen { model.togglePreview() }
+        }
+        if item.isPinned && model.scope == .filter(.pinned) && model.search.isEmpty {
+            Divider()
             Button("Move Left") {
                 model.select(item.id)
                 model.moveSelectedPin(by: -1)
@@ -140,15 +209,16 @@ struct ClipboardPanelView: View {
             }
         }
         Divider()
-        Button("Delete", role: .destructive) {
-            model.select(item.id)
+        Button("Delete\(suffix)", role: .destructive) {
+            target(item)
             model.deleteSelected()
-            if item.isPinned { model.deleteSelected() }  // context menu is already an explicit choice
+            if model.selectedItems.contains(where: \.isPermanent) { model.deleteSelected() }  // explicit choice
         }
     }
 
     private var emptyStateKind: EmptyStateView.Kind {
         if !model.search.trimmingCharacters(in: .whitespaces).isEmpty { return .noResults }
+        if model.currentCollection != nil { return .emptyCollection }
         if model.filter == .pinned { return .noPins }
         return model.totalCount == 0 ? .noHistory : .noResults
     }
@@ -158,12 +228,16 @@ struct ClipboardPanelView: View {
     private var footer: some View {
         HStack(spacing: DesignTokens.Spacing.l) {
             if let notice = model.notice {
-                Label(notice, systemImage: "exclamationmark.circle")
-                    .foregroundStyle(DesignTokens.Palette.warning)
+                Label(notice, systemImage: "info.circle")
+                    .foregroundStyle(
+                        model.pendingDeleteIDs.isEmpty ? DesignTokens.Palette.selection : DesignTokens.Palette.warning)
+            } else if model.isMultiSelection {
+                multiSelectionHints
             } else {
                 ViewThatFits(in: .horizontal) {
-                    hints(full: true)
-                    hints(full: false)
+                    hints(level: 3)
+                    hints(level: 2)
+                    hints(level: 1)
                 }
             }
             Spacer(minLength: DesignTokens.Spacing.m)
@@ -176,58 +250,137 @@ struct ClipboardPanelView: View {
         .frame(height: 18)
     }
 
-    private func hints(full: Bool) -> some View {
+    private func hints(level: Int) -> some View {
         HStack(spacing: DesignTokens.Spacing.l) {
             ShortcutHint(keys: "⏎", label: "Paste")
-            if full { ShortcutHint(keys: "⇧⌘⏎", label: "Plain text") }
+            if level >= 3 { ShortcutHint(keys: "⇧⌘⏎", label: "Plain text") }
             ShortcutHint(keys: "⌘P", label: "Pin")
             ShortcutHint(keys: "⌘1–9", label: "Pinned")
-            if full {
+            if level >= 2 {
+                ShortcutHint(keys: "⌘L", label: "Collect")
+                ShortcutHint(keys: "⌘Y", label: "Preview")
+            }
+            if level >= 3 {
+                ShortcutHint(keys: "⇧←→", label: "Select")
                 ShortcutHint(keys: "⌘R", label: "Rename")
-                ShortcutHint(keys: "⌘⌫", label: "Delete")
             }
             ShortcutHint(keys: "⇥", label: "Filter")
-            if full && model.filter == .pinned { ShortcutHint(keys: "⌥←→", label: "Reorder") }
+            if level >= 3 && model.scope == .filter(.pinned) { ShortcutHint(keys: "⌥←→", label: "Reorder") }
             ShortcutHint(keys: "⎋", label: "Close")
+        }
+    }
+
+    private var multiSelectionHints: some View {
+        HStack(spacing: DesignTokens.Spacing.l) {
+            Text("\(model.selectedItems.count) selected").foregroundStyle(.primary)
+            ShortcutHint(keys: "⏎", label: "Paste together")
+            ShortcutHint(keys: "⌥⏎", label: "Paste one by one")
+            ShortcutHint(keys: "⌘L", label: "Collect")
+            ShortcutHint(keys: "⌘P", label: "Pin")
+            ShortcutHint(keys: "⌘⌫", label: "Delete")
+            ShortcutHint(keys: "⎋", label: "Deselect")
         }
     }
 
     private var countText: String {
         let total = model.totalCount.formatted()
-        if model.filter == .all && model.search.isEmpty { return "\(total) items" }
+        if model.scope == .filter(.all) && model.search.isEmpty { return "\(total) items" }
         return "\(model.matchingCount.formatted()) of \(total)"
     }
 }
 
-/// Filter chips: All, Pinned, Text, Code, Links, Images, Files.
-struct FilterBar: View {
-    @Binding var selection: HistoryFilter
+/// Scope chips: the built-in filters, then one chip per collection. Scrolls when there are many.
+struct ScopeBar: View {
+    let model: PanelViewModel
 
     var body: some View {
-        HStack(spacing: DesignTokens.Spacing.xs) {
-            ForEach(HistoryFilter.allCases) { filter in
-                let selected = filter == selection
-                Button {
-                    selection = filter
-                } label: {
-                    HStack(spacing: DesignTokens.Spacing.xs) {
-                        Image(systemName: filter == .pinned ? "pin.fill" : filter.symbolName)
-                            .font(.system(size: 10.5))
-                        Text(filter.title)
+        ScrollViewReader { scroller in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: DesignTokens.Spacing.xs) {
+                    ForEach(HistoryFilter.allCases) { filter in
+                        ScopeChip(
+                            title: filter.title, symbol: filter == .pinned ? "pin.fill" : filter.symbolName,
+                            isSelected: model.scope == .filter(filter)
+                        ) { model.scope = .filter(filter) }
+                        .id(PanelScope.filter(filter))
                     }
-                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                    .padding(.horizontal, DesignTokens.Spacing.s + 2)
-                    .frame(height: 26)
-                    .background(
-                        Capsule().fill(selected ? DesignTokens.Palette.selection.opacity(0.18) : Color.clear)
-                    )
-                    .foregroundStyle(selected ? Color.primary : Color.secondary)
-                    .contentShape(Capsule())
+                    if !model.collections.isEmpty {
+                        Divider().frame(height: 16).padding(.horizontal, DesignTokens.Spacing.xs)
+                        ForEach(model.collections) { collection in
+                            ScopeChip(
+                                title: collection.name, symbol: "folder",
+                                isSelected: model.scope == .collection(collection.id)
+                            ) { model.scope = .collection(collection.id) }
+                            .id(PanelScope.collection(collection.id))
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            .onChange(of: model.scope) { _, scope in
+                withAnimation(.easeOut(duration: 0.12)) { scroller.scrollTo(scope, anchor: .center) }
             }
         }
+    }
+}
+
+private struct ScopeChip: View {
+    let title: String
+    let symbol: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: DesignTokens.Spacing.xs) {
+                Image(systemName: symbol)
+                    .font(.system(size: 10.5))
+                Text(title)
+                    .lineLimit(1)
+            }
+            .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+            .padding(.horizontal, DesignTokens.Spacing.s + 2)
+            .frame(height: 26)
+            .background(Capsule().fill(isSelected ? DesignTokens.Palette.selection.opacity(0.18) : Color.clear))
+            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Inline field for naming a new collection (⌘L › New Collection…). ⏎ creates, ⎋ cancels.
+private struct NewCollectionField: View {
+    let itemCount: Int
+    let onCommit: (String) -> Void
+    @State private var name = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: DesignTokens.Spacing.s) {
+            Image(systemName: "folder.badge.plus")
+                .foregroundStyle(.secondary)
+            TextField(
+                itemCount > 0 ? "New collection for \(itemCount == 1 ? "this item" : "\(itemCount) items")" : "New collection",
+                text: $name
+            )
+            .textFieldStyle(.plain)
+            .font(.system(size: 13))
+            .focused($focused)
+            .onSubmit { onCommit(name) }
+            KeyCap("⏎")
+            KeyCap("⎋")
+        }
+        .padding(.horizontal, DesignTokens.Spacing.m)
+        .frame(width: 380, height: 36)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.medium, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.medium, style: .continuous)
+                .strokeBorder(DesignTokens.Palette.selection, lineWidth: 1.5)
+        )
+        .shadow(color: .black.opacity(0.2), radius: 8, y: 2)
+        .padding(.top, DesignTokens.Spacing.l)
+        .onAppear { focused = true }
     }
 }
 
@@ -238,7 +391,7 @@ private struct PinReorderModifier: ViewModifier {
     let index: Int
 
     func body(content: Content) -> some View {
-        if model.filter == .pinned && model.search.isEmpty {
+        if model.scope == .filter(.pinned) && model.search.isEmpty {
             content
                 .onDrag { NSItemProvider(object: item.id.uuidString as NSString) }
                 .onDrop(of: [UTType.plainText], isTargeted: nil) { providers in
@@ -258,7 +411,7 @@ private struct PinReorderModifier: ViewModifier {
 
 struct EmptyStateView: View {
     enum Kind {
-        case noHistory, noResults, noPins
+        case noHistory, noResults, noPins, emptyCollection
     }
 
     let kind: Kind
@@ -284,6 +437,7 @@ struct EmptyStateView: View {
         case .noHistory: "list.clipboard"
         case .noResults: "magnifyingglass"
         case .noPins: "pin"
+        case .emptyCollection: "folder"
         }
     }
 
@@ -292,14 +446,16 @@ struct EmptyStateView: View {
         case .noHistory: "Your clipboard history is empty"
         case .noResults: "No matches"
         case .noPins: "No pinned items yet"
+        case .emptyCollection: "This collection is empty"
         }
     }
 
     private var message: String {
         switch kind {
         case .noHistory: "Copy text, links, images or files and they will appear here."
-        case .noResults: "Try a different search or filter."
+        case .noResults: "Try a different search or filter. Search understands app:, type:, is:pinned, after: and before:."
         case .noPins: "Pin items with ⌘P to keep them here permanently.\nPaste the first nine anytime with ⌘1–⌘9."
+        case .emptyCollection: "Add items with ⌘L or the card's context menu.\nItems in collections are kept permanently."
         }
     }
 }

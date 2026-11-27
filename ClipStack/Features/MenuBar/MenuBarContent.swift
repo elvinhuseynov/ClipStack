@@ -24,6 +24,16 @@ struct MenuBarContent: View {
 
         Button("Open Clipboard Panel") { environment.showPanel() }
             .modifier(HotkeyDisplay(hotkey: settings.panelHotkey))
+        Button("New Snippet…") { environment.newSnippet() }
+
+        if environment.queue.isActive {
+            Divider()
+            Section("Paste Queue — \(environment.queue.remaining) left") {
+                Button("Paste Next: \(environment.queue.next?.title ?? "")") { environment.pasteNextInQueue() }
+                    .modifier(HotkeyDisplay(hotkey: settings.queueHotkey))
+                Button("Clear Queue") { environment.clearQueue() }
+            }
+        }
 
         Text(statusLine)
 
@@ -44,6 +54,28 @@ struct MenuBarContent: View {
                         Label(item.menuTitle.isEmpty ? item.kind.displayName : item.menuTitle, systemImage: item.kind.symbolName)
                     }
                     .help("Copy to the clipboard")
+                }
+            }
+            Divider()
+        }
+
+        if !history.collections.isEmpty {
+            Menu("Collections") {
+                ForEach(history.collections, id: \.collection.id) { group in
+                    Menu(group.collection.name) {
+                        if group.items.isEmpty {
+                            Text("Empty")
+                        }
+                        ForEach(group.items) { item in
+                            Button {
+                                Task { await history.copyToClipboard(item.id) }
+                            } label: {
+                                Label(
+                                    item.menuTitle.isEmpty ? item.kind.displayName : item.menuTitle,
+                                    systemImage: item.kind.symbolName)
+                            }
+                        }
+                    }
                 }
             }
             Divider()

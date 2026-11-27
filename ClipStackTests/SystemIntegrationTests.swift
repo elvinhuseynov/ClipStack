@@ -66,10 +66,18 @@ final class HotkeyTests: XCTestCase {
         // An unusual combination that no other app is likely to own.
         let service = HotkeyService()
         let hotkey = Hotkey(keyCode: UInt32(kVK_F19), modifiers: [.command, .option, .control, .shift], key: "F19")
-        try service.register(hotkey)
-        XCTAssertEqual(service.registered, hotkey)
-        service.unregister()
-        XCTAssertNil(service.registered)
+        try service.register(hotkey, for: .panel)
+        XCTAssertEqual(service.registered[.panel], hotkey)
+
+        let second = Hotkey(keyCode: UInt32(kVK_F18), modifiers: [.command, .option, .control, .shift], key: "F18")
+        try service.register(second, for: .queueNext)
+        XCTAssertEqual(service.registered.count, 2)
+        XCTAssertThrowsError(try service.register(hotkey, for: .queueNext), "One combination cannot serve two slots")
+
+        service.unregister(.panel)
+        XCTAssertNil(service.registered[.panel])
+        service.unregisterAll()
+        XCTAssertTrue(service.registered.isEmpty)
 
         XCTAssertThrowsError(try service.register(Hotkey(keyCode: UInt32(kVK_ANSI_V), modifiers: [], key: "V")))
     }

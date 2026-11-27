@@ -13,6 +13,7 @@ final class SettingsStore {
         case panel
         case hotkey
         case paste
+        case recognition
         case monitoring
         case pollingInterval
         case capture
@@ -28,6 +29,8 @@ final class SettingsStore {
         static let appearance = AppearancePreference.system
         static let panelHotkey = Hotkey.panelDefault
         static let autoPaste = true
+        static let queueHotkey = Hotkey.queueNextDefault
+        static let recognizeText = true
         static let duplicateHandling = DuplicateHandling.moveToTop
         static let sensitiveDetection = true
         static let pollingInterval: TimeInterval = 0.5
@@ -48,6 +51,8 @@ final class SettingsStore {
         static let appearance = prefix + "appearance"
         static let panelHotkey = prefix + "panelHotkey"
         static let autoPaste = prefix + "autoPaste"
+        static let queueHotkey = prefix + "queueHotkey"
+        static let recognizeText = prefix + "recognizeText"
         static let hasPromptedForAccessibility = prefix + "hasPromptedForAccessibility"
         static let duplicateHandling = prefix + "duplicateHandling"
         static let excludedApplications = prefix + "excludedApplications"
@@ -91,6 +96,14 @@ final class SettingsStore {
     /// Paste into the previous app after choosing an item (needs Accessibility); otherwise copy only.
     var autoPaste: Bool {
         didSet { store(autoPaste, Key.autoPaste, .paste) }
+    }
+    /// Global shortcut that pastes the next item of an active paste queue.
+    var queueHotkey: Hotkey {
+        didSet { store(try? JSONEncoder().encode(queueHotkey), Key.queueHotkey, .hotkey) }
+    }
+    /// Recognise text in copied images (on-device) so they can be found by search.
+    var recognizeText: Bool {
+        didSet { store(recognizeText, Key.recognizeText, .recognition) }
     }
     /// The Accessibility prompt is shown automatically at most once; afterwards only from Settings.
     var hasPromptedForAccessibility: Bool {
@@ -145,6 +158,14 @@ final class SettingsStore {
             panelHotkey = Defaults.panelHotkey
         }
         autoPaste = defaults.object(forKey: Key.autoPaste) as? Bool ?? Defaults.autoPaste
+        if let data = defaults.data(forKey: Key.queueHotkey), let hotkey = try? JSONDecoder().decode(Hotkey.self, from: data),
+            hotkey.isValid
+        {
+            queueHotkey = hotkey
+        } else {
+            queueHotkey = Defaults.queueHotkey
+        }
+        recognizeText = defaults.object(forKey: Key.recognizeText) as? Bool ?? Defaults.recognizeText
         hasPromptedForAccessibility = defaults.bool(forKey: Key.hasPromptedForAccessibility)
         isMonitoringPaused = defaults.object(forKey: Key.isMonitoringPaused) as? Bool ?? false
         let interval = defaults.object(forKey: Key.pollingInterval) as? Double ?? Defaults.pollingInterval
@@ -198,6 +219,8 @@ final class SettingsStore {
         appearance = Defaults.appearance
         panelHotkey = Defaults.panelHotkey
         autoPaste = Defaults.autoPaste
+        queueHotkey = Defaults.queueHotkey
+        recognizeText = Defaults.recognizeText
         duplicateHandling = Defaults.duplicateHandling
         excludedApplications = DefaultExclusions.applications
         sensitiveDetectionEnabled = Defaults.sensitiveDetection

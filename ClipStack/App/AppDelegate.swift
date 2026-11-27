@@ -26,11 +26,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task {
                     await DemoMode.seed(environment.repository)
                     await environment.history.refresh()
+                    environment.recognition.schedule()
+                    if CommandLine.arguments.contains("--keep-panel") { environment.panel.hidesOnResignKey = false }
                     if let filter = DemoMode.argument("panel-filter").flatMap(HistoryFilter.init(rawValue:)) {
                         environment.panelModel.filter = filter
                     }
-                    if CommandLine.arguments.contains("--show-panel") { environment.showPanel() }
-                    if CommandLine.arguments.contains("--show-settings") { environment.showSettings() }
+                    if let search = DemoMode.argument("panel-search") { environment.panelModel.search = search }
+                    if CommandLine.arguments.contains("--show-panel") {
+                        environment.showPanel()
+                        if let search = DemoMode.argument("panel-search") {
+                            try? await Task.sleep(for: .milliseconds(300))
+                            environment.panelModel.search = search
+                        }
+                        if CommandLine.arguments.contains("--select-three") {
+                            try? await Task.sleep(for: .milliseconds(300))
+                            environment.panelModel.moveSelection(by: 1, extend: true)
+                            environment.panelModel.moveSelection(by: 1, extend: true)
+                        }
+                        if CommandLine.arguments.contains("--show-preview") {
+                            try? await Task.sleep(for: .milliseconds(300))
+                            environment.panelModel.togglePreview()
+                        }
+                    }
+                    if CommandLine.arguments.contains("--show-settings") {
+                        environment.showSettings(tab: DemoMode.argument("settings-tab").flatMap(Int.init))
+                    }
+                    if CommandLine.arguments.contains("--new-snippet") { environment.newSnippet() }
                     if CommandLine.arguments.contains("--panel-benchmark") {
                         // Opens and closes the panel repeatedly; open times are logged ("Panel opened in …").
                         for _ in 0..<5 {

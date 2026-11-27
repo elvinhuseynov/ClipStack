@@ -14,12 +14,15 @@ ClipStack/
     Hashing/           ContentHasher (CryptoKit SHA-256)
     Settings/          SettingsStore (UserDefaults) and Sendable policy snapshots
     Diagnostics/       OSLog categories, in-memory counters (no content)
-    Shortcuts/         Hotkey model, HotkeyService (Carbon RegisterEventHotKey)
-    Paste/             PasteService, Accessibility, secure input, keyboard-layout lookup
+    Shortcuts/         Hotkey model, HotkeyService (Carbon RegisterEventHotKey; panel + queue slots)
+    Paste/             PasteService, PasteQueue, Accessibility, secure input, keyboard-layout lookup
+    Recognition/       TextRecognizer (Vision OCR) and RecognitionScheduler
     System/            Launch at login (SMAppService)
-  Models/              SwiftData schemas V1 (frozen) and V2 (current), migration plan, Sendable values
+  Models/              SwiftData schemas V1, V2 (frozen) and V3 (current), migration plan, Sendable values
   Features/
     FloatingPanel/     FloatingPanel (NSPanel), PanelController, PanelViewModel, PanelLayout, views
+    Preview/           Expanded preview window (⌘Y) and its views
+    Snippets/          Snippet editor window
     MenuBar/           Menu bar icon and menu (open panel, pinned, recent)
     History/           HistoryStore — main-actor view of history for menus
     Settings/          AppKit-hosted settings window with SwiftUI panes, shortcut recorder
@@ -31,7 +34,17 @@ Config/                xcconfig files (branding, build settings, optional local 
 Scripts/               build / test / lint / verify / run / package / setup-signing
 ```
 
-Search is implemented as `HistoryQuery` plus repository predicates (`Core/Storage`), so no separate Search module exists. `Features/Collections` arrives with Milestone 4.
+Search is implemented as `SearchQuery` (token parser), `HistoryQuery` and repository predicates (`Core/Storage`). Collections are managed by the repository and shown by the panel, menu and Settings, so no separate Search or Collections feature folders exist.
+
+### Search predicate
+
+`ClipboardRepository.predicate(for:collectionMembers:)` builds one fetch predicate from:
+- the scope: kinds, pinned-only, collection membership
+- the source app
+- the date range
+- up to four search terms, each matched against `searchIndex` (title + content + recognized text)
+
+It is assembled from `PredicateExpressions` builders, one typed sub-expression at a time, because as a single `#Predicate` macro expression it does not type-check in reasonable time. Empty terms are guarded explicitly, because SwiftData evaluates `contains("")` as false.
 
 ## Capture data flow
 
@@ -68,6 +81,15 @@ PanelViewModel ◄── repository.items(matching:offset:limit:) / count(matchi
                      otherwise copy only ─► ToastPresenter explains why
 ```
 
+## Text recognition
+
+```
+image captured ─► repository (ocrStatus = pending)
+RecognitionScheduler.schedule() (after image captures, at launch, when re-enabled)
+   loop: nextPendingRecognition() ─► @concurrent TextRecognizer (Vision, ≤ 2400 px) ─► sensitive check
+         ─► setRecognizedText (indexes into searchText/searchIndex, ocrStatus = done | skipped)
+```
+
 ## Components
 
 | Type | Isolation | Responsibility |
@@ -86,7 +108,11 @@ PanelViewModel ◄── repository.items(matching:offset:limit:) / count(matchi
 | `HistoryStore` | `@MainActor @Observable` | Sendable summaries for the UI; copy back, pin, delete, clear |
 | `PanelController` / `FloatingPanel` | `@MainActor` | Window, placement on the active display, show/hide, key routing |
 | `PanelViewModel` | `@MainActor @Observable` | Query, filter, paging, selection, pins (order, titles, ⌘1–⌘9), delete confirmation |
-| `HotkeyService` | `@MainActor` | One global hotkey via Carbon; no permission needed |
+| `HotkeyService` | `@MainActor` | Global hotkeys via Carbon (panel; paste-next while a queue is active); no permission needed |
+| `PasteQueue` | `@MainActor @Observable` | In-memory ordered queue of items to paste one by one |
+| `RecognitionScheduler` / `TextRecognizer` | `@MainActor` / static | Background OCR of pending images, one at a time |
+| `PreviewController` | `@MainActor` | Non-key preview window beside the panel |
+| `SnippetEditorController` | `@MainActor` | Window for writing snippets and editing item text |
 | `PasteService` | `@MainActor` | Clipboard write, then optional ⌘V into the target app; copy-only fallbacks |
 | `LaunchAtLogin`, `AccessibilityPermission`, `KeyboardLayout`, `SecureInput` | static | Thin wrappers over system APIs |
 | `AppEnvironment` | `@MainActor` | Composition root: builds and wires everything; not created under XCTest; demo variant in DEBUG |
@@ -94,7 +120,13 @@ PanelViewModel ◄── repository.items(matching:offset:limit:) / count(matchi
 ## Persistence
 
 - **Metadata**: SwiftData (`SchemaV2` current, `SchemaV1` frozen, `ClipStackMigrationPlan` with a lightweight V1→V2 stage). Stored at `~/Library/Application Support/<bundle id>/History.store`. CloudKit is explicitly disabled.
-  - `ClipboardItem`: one history entry (kind, preview, search text, source, pin + pin order, custom title, sizes, metadata).
+  - `ClipboardItem`: one history entry. It holds:
+    - kind, preview, search text and `searchIndex`
+    - source, plus `sourceSearchText` for `app:` search
+    - pin and pin order, custom title, snippet flag
+    - recognized text and OCR status
+    - sizes and other metadata
+  - `ClipboardCollection` (V3): name, order, many-to-many `items`. Items in any collection are permanent.
   - `ClipboardRepresentation`: one stored pasteboard type of one pasteboard item, identified by `itemIndex` and `order`.
 - **Payloads**: up to 128 KB inline in the database. Larger payloads go to `Blobs/<2-char prefix>/<sha256>`, and thumbnails to `Thumbnails/…`. Identical payloads are stored once. A file is deleted when nothing references it any more, and a sweep at launch removes orphaned files.
 - **Recovery**: if the store cannot be opened, it is renamed `History-unreadable-<timestamp>.store` (never deleted) and a fresh store is created. Diagnostics report this. If Application Support cannot be used at all, the app falls back to an in-memory store and says so.

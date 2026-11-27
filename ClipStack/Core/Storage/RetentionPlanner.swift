@@ -6,16 +6,17 @@ enum RetentionPlanner {
         let id: UUID
         let lastCopiedAt: Date
         let totalBytes: Int
-        let isPinned: Bool
+        /// Pinned or in a collection.
+        let isPermanent: Bool
     }
 
     /// Returns the identifiers to delete, applying, in order: maximum age, maximum count,
     /// then maximum storage. Oldest items (by last copy) are removed first.
-    /// Pinned items are permanent: they are never removed and do not count against limits.
+    /// Permanent items (pinned or in a collection) are never removed and do not count against limits.
     static func itemsToDelete(from candidates: [Candidate], policy: RetentionPolicy, now: Date) -> [UUID] {
         let eligible =
             candidates
-            .filter { !$0.isPinned }
+            .filter { !$0.isPermanent }
             .sorted { $0.lastCopiedAt > $1.lastCopiedAt }  // newest first
 
         var deleted: [UUID] = []

@@ -109,3 +109,16 @@ Settings use native toolbar tabs (`NSTabViewController`, `.toolbar` style) and `
 Filter chips are capsules: the selected chip has a 18% accent fill and semibold text, the others secondary text only. Empty states use a light 30 pt SF Symbol, a semibold title and one or two lines of secondary text.
 
 Toasts are a material capsule near the bottom of the active display, 13 pt medium text with an SF Symbol. They show for 1.8 s, never take focus, and are announced to VoiceOver.
+
+## Milestone 4 additions
+
+| Element | Treatment |
+|---|---|
+| Multi-selection | Every selected card gets a 1.5 pt accent border and a 6% accent tint, plus a numbered accent circle (selection order) in the header. The keyboard cursor keeps the 2 pt border. The footer switches to selection actions. |
+| Collection chips | Follow the filter chips after a thin divider, with a `folder` glyph. The chip row scrolls horizontally when it overflows. |
+| Collected items | A small `folder.fill` glyph in the card header |
+| Snippets | The header shows `square.and.pencil` and "Snippet" instead of a source app |
+| Colour cards | A rounded swatch (hairline border) filling the preview area, the literal below in monospaced type, and the hex value in the footer |
+| Recognised text | A `text.viewfinder` glyph in the image card footer |
+| Inline "new collection" field | A material capsule with an accent border, floating over the card strip |
+| Preview window | Same material and radius as the panel, 760 × up to 520 pt, above (or below) the panel. The header shows the title and a metadata line; the body depends on the kind. Text shows character, word and line counts. |

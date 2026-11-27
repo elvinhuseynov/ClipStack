@@ -1,4 +1,6 @@
+import AppKit
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -42,6 +44,26 @@ enum Fixtures {
         return data as Data
     }
 
+    /// A white image with black text, for text-recognition tests.
+    static func textImage(_ text: String, width: Int = 1_000, height: Int = 240) -> Data {
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 56, weight: .semibold), .foregroundColor: NSColor.black,
+        ]
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
+        context.textPosition = CGPoint(x: 40, y: 90)
+        CTLineDraw(line, context)
+        let data = NSMutableData()
+        let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+        CGImageDestinationFinalize(destination)
+        return data as Data
+    }
+
     static func snapshot(
         _ items: [[PasteboardRepresentation]], at date: Date = Date(), source: SourceApplication? = nil
     )
@@ -63,6 +85,15 @@ enum Fixtures {
 
     static func textRecord(_ string: String, at date: Date = Date()) -> CaptureRecord {
         record(text(string), at: date)
+    }
+
+    static func record(
+        _ items: [[PasteboardRepresentation]], at date: Date = Date(), source: SourceApplication?
+    ) -> CaptureRecord {
+        guard
+            case .record(let record) = CaptureProcessor().process(snapshot(items, at: date, source: source), policy: .testDefault)
+        else { fatalError("Fixture did not produce a record") }
+        return record
     }
 }
 

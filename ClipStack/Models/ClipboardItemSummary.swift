@@ -16,6 +16,9 @@ struct ClipboardItemSummary: Sendable, Identifiable, Hashable {
     let isPinned: Bool
     let pinOrder: Double?
     let customTitle: String?
+    let isSnippet: Bool
+    let hasRecognizedText: Bool
+    let collectionIDs: [UUID]
     let totalBytes: Int
     let imageWidth: Int?
     let imageHeight: Int?
@@ -41,6 +44,9 @@ extension ClipboardItemSummary {
             isPinned: item.isPinned,
             pinOrder: item.pinOrder,
             customTitle: item.customTitle,
+            isSnippet: item.isSnippet,
+            hasRecognizedText: !(item.recognizedText ?? "").isEmpty,
+            collectionIDs: item.collections.map(\.id),
             totalBytes: item.totalBytes,
             imageWidth: item.imageWidth,
             imageHeight: item.imageHeight,
@@ -71,4 +77,7 @@ extension ClipboardItemSummary {
     }
 
     var hasCustomTitle: Bool { !(customTitle ?? "").isEmpty }
+
+    /// Permanent items (pinned, or in a collection) are never removed by retention or Clear History.
+    var isPermanent: Bool { isPinned || !collectionIDs.isEmpty }
 }

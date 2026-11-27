@@ -2,6 +2,7 @@ import Foundation
 import SwiftData
 
 /// Version 2 of the persistent schema (Milestone 2): adds custom titles and manual pin order.
+/// Frozen: never edit, only add new versions.
 ///
 /// Migration from V1 is lightweight (only new optional or defaulted attributes).
 /// Pinned items migrated from V1 have no `pinOrder`; the repository assigns one at launch.

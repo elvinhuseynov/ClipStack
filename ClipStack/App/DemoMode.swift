@@ -1,6 +1,7 @@
 #if DEBUG
     import AppKit
     import CoreGraphics
+    import CoreText
     import ImageIO
     import UniformTypeIdentifiers
 
@@ -9,7 +10,9 @@
     /// Uses an in-memory store with sample items and a separate, volatile settings domain.
     /// The real clipboard is never monitored and real history is never opened.
     ///
-    /// Other arguments: `--show-panel`, `--show-settings`, `--panel-benchmark`, `--panel-filter=<all|pinned|text|code|link|image|file>`,
+    /// Other arguments: `--show-panel`, `--show-settings`, `--panel-benchmark`, `--panel-search=<text>`,
+    /// `--select-three`, `--show-preview`, `--keep-panel` (don't close when focus leaves, for screenshots),
+    /// `--settings-tab=<index>`, `--new-snippet`, `--panel-filter=<all|pinned|text|code|link|image|file>`,
     /// `--appearance=<light|dark>`.
     enum DemoMode {
         static var isRequested: Bool { CommandLine.arguments.contains("--demo") }
@@ -109,6 +112,63 @@
                 try? await repository.setPinned(true, id: ids[index])
                 if let title { try? await repository.setTitle(title, id: ids[index]) }
             }
+
+            // Milestone 4 samples: a colour, an image with text (for recognition), collections, a snippet.
+            let extras: [CaptureRecord?] = [
+                record(
+                    text("SELECT id, email FROM users WHERE created_at > now() - interval '7 days';"), 240,
+                    "com.tinyapp.TablePlus", "TablePlus"),
+                record(
+                    [[PasteboardRepresentation(type: PasteboardTypes.png, data: textImage("Quarterly revenue up 24%"))]], 20,
+                    "com.apple.screencaptureui", "Screenshot"),
+                record(text("#4A7AF6"), 8, "com.figma.Desktop", "Figma"),
+            ]
+            var extraIDs: [UUID] = []
+            for sample in extras.compactMap({ $0 }) {
+                if let result = try? await repository.upsert(sample, duplicateHandling: .moveToTop) { extraIDs.append(result.id) }
+            }
+            if let sql = try? await repository.createCollection(name: "SQL"), let first = extraIDs.first {
+                try? await repository.setMembership(itemIDs: [first], collectionID: sql, isMember: true)
+            }
+            if let replies = try? await repository.createCollection(name: "Replies"), ids.count > 2 {
+                try? await repository.setMembership(itemIDs: [ids[2]], collectionID: replies, isMember: true)
+            }
+            if case .record(let snippet) = processor.process(
+                PasteboardSnapshot(
+                    changeCount: 0, items: text("Kind regards,\nAlex"),
+                    source: SourceApplication(bundleID: Brand.bundleIdentifier, name: "Snippet"),
+                    capturedAt: now.addingTimeInterval(-500 * 60)), policy: policy)
+            {
+                _ = try? await repository.saveSnippet(snippet, title: "Email signature", collectionID: nil, replacing: nil)
+            }
+        }
+
+        /// A screenshot-like image containing `text`, so text recognition has something to find.
+        private static func textImage(_ text: String, width: Int = 1_200, height: Int = 500) -> Data {
+            guard
+                let context = CGContext(
+                    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { return Data() }
+            context.setFillColor(CGColor(gray: 0.97, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.setFillColor(CGColor(red: 0.29, green: 0.48, blue: 0.96, alpha: 1))
+            context.fill(CGRect(x: 80, y: 80, width: 180, height: 220))
+            context.fill(CGRect(x: 300, y: 80, width: 180, height: 300))
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 64, weight: .semibold), .foregroundColor: NSColor.black,
+            ]
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
+            context.textPosition = CGPoint(x: 80, y: CGFloat(height) - 120)
+            CTLineDraw(line, context)
+            guard let image = context.makeImage() else { return Data() }
+            let output = NSMutableData()
+            guard let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil) else {
+                return Data()
+            }
+            CGImageDestinationAddImage(destination, image, nil)
+            CGImageDestinationFinalize(destination)
+            return output as Data
         }
 
         private static func sampleImage(width: Int = 1_600, height: Int = 1_000) -> Data {

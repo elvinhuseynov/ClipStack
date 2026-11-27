@@ -6,6 +6,12 @@ enum PasteMode: Sendable, Equatable {
     case plainText
 }
 
+/// What the card strip shows: one of the built-in filters, or one collection.
+enum PanelScope: Hashable, Sendable {
+    case filter(HistoryFilter)
+    case collection(UUID)
+}
+
 /// State and behaviour of the clipboard panel. UI-independent, so it is unit-tested directly.
 @MainActor
 @Observable
@@ -21,8 +27,36 @@ final class PanelViewModel {
     var search = "" {
         didSet { if search != oldValue { reload(debounce: true) } }
     }
+    /// The built-in filter. Choosing a filter leaves any collection scope.
     var filter: HistoryFilter = .all {
-        didSet { if filter != oldValue { reload() } }
+        didSet {
+            guard filter != oldValue else { return }
+            collectionID = nil
+            reload()
+        }
+    }
+    /// The selected collection, if the strip shows one collection.
+    private(set) var collectionID: UUID?
+
+    var scope: PanelScope {
+        get { collectionID.map(PanelScope.collection) ?? .filter(filter) }
+        set {
+            switch newValue {
+            case .filter(let newFilter):
+                let changed = collectionID != nil || filter != newFilter
+                collectionID = nil
+                if filter != newFilter {
+                    filter = newFilter  // reloads
+                } else if changed {
+                    reload()
+                }
+            case .collection(let id):
+                guard collectionID != id else { return }
+                if filter != .all { withoutReload { filter = .all } }
+                collectionID = id
+                reload()
+            }
+        }
     }
 
     // MARK: Results
@@ -32,16 +66,32 @@ final class PanelViewModel {
     private(set) var totalCount = 0
     /// The first pinned items in pin order, for ⌘1–⌘9 and number badges.
     private(set) var quickPins: [ClipboardItemSummary] = []
+    private(set) var collections: [CollectionSummary] = []
     private(set) var hasMore = false
     private(set) var hasLoaded = false
-    var selectedID: UUID?
+
+    // MARK: Selection
+
+    /// The focused card (keyboard cursor). Always part of `selectedIDs` when set.
+    var selectedID: UUID? {
+        didSet {
+            if selectedID != oldValue, isPreviewOpen { onPreviewChange?(selectedID) }
+        }
+    }
+    /// All selected cards, in the order they were selected (multi-selection with ⇧ or ⌘).
+    private(set) var selectedIDs: [UUID] = []
+
+    var isMultiSelection: Bool { selectedIDs.count > 1 }
 
     // MARK: Transient UI state
 
-    /// A pinned item awaiting a second ⌘⌫ before deletion.
-    private(set) var pendingDeleteID: UUID?
+    /// Items awaiting a second ⌘⌫ before deletion (pinned or in a collection).
+    private(set) var pendingDeleteIDs: [UUID] = []
     /// The item whose custom title is being edited.
     private(set) var renamingID: UUID?
+    /// True while the inline "new collection" field is shown.
+    private(set) var isCreatingCollection = false
+    private(set) var isPreviewOpen = false
     /// A short message shown in the footer (e.g. delete confirmation hint).
     private(set) var notice: String?
     /// Incremented to ask the view to focus the search field.
@@ -49,11 +99,25 @@ final class PanelViewModel {
     /// Reference time for relative timestamps, refreshed when the panel opens.
     private(set) var now = Date()
 
+    /// Compatibility for single-item callers and tests.
+    var pendingDeleteID: UUID? { pendingDeleteIDs.count == 1 ? pendingDeleteIDs.first : nil }
+
+    /// True while a text field other than search has focus; the panel then passes keys through.
+    var isEditingText: Bool { renamingID != nil || isCreatingCollection }
+
     // MARK: Collaborators
 
     @ObservationIgnored let repository: ClipboardRepository
     @ObservationIgnored let thumbnails: ThumbnailCache
     @ObservationIgnored var onPaste: ((ClipboardItemSummary, PasteMode) -> Void)?
+    /// Several items selected: paste them together (text) or as a queue (mixed kinds).
+    @ObservationIgnored var onPasteMultiple: (([ClipboardItemSummary], PasteMode) -> Void)?
+    /// Queue items; `startNow` also pastes the first one.
+    @ObservationIgnored var onQueue: (([ClipboardItemSummary], _ startNow: Bool) -> Void)?
+    @ObservationIgnored var onNewSnippet: (() -> Void)?
+    @ObservationIgnored var onEdit: ((ClipboardItemSummary) -> Void)?
+    /// The preview should show this item, or close (`nil`).
+    @ObservationIgnored var onPreviewChange: ((UUID?) -> Void)?
     @ObservationIgnored var onClose: (() -> Void)?
     @ObservationIgnored var onOpenSettings: (() -> Void)?
     /// Called after the model changes history (pin, delete, rename), so other views can refresh.
@@ -61,13 +125,14 @@ final class PanelViewModel {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var pageTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var suppressReload = false
 
     init(repository: ClipboardRepository) {
         self.repository = repository
         self.thumbnails = ThumbnailCache(repository: repository)
     }
 
-    var query: HistoryQuery { HistoryQuery(filter: filter, search: search) }
+    var query: HistoryQuery { HistoryQuery(filter: filter, search: search, collectionID: collectionID) }
 
     var selectedIndex: Int? {
         guard let selectedID else { return nil }
@@ -78,9 +143,35 @@ final class PanelViewModel {
         selectedIndex.map { items[$0] }
     }
 
+    /// Selected items in selection order (only those currently loaded).
+    var selectedItems: [ClipboardItemSummary] {
+        let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let ids = selectedIDs.isEmpty ? selectedID.map { [$0] } ?? [] : selectedIDs
+        return ids.compactMap { byID[$0] }
+    }
+
+    func isSelected(_ id: UUID) -> Bool {
+        id == selectedID || selectedIDs.contains(id)
+    }
+
+    /// 1-based position in a multi-selection, for the selection badge.
+    func selectionNumber(for id: UUID) -> Int? {
+        guard isMultiSelection else { return nil }
+        return selectedIDs.firstIndex(of: id).map { $0 + 1 }
+    }
+
     /// 1-based quick-paste number for a pinned item, if it is among the first nine pins.
     func quickNumber(for id: UUID) -> Int? {
         quickPins.prefix(Self.quickPasteCount).firstIndex { $0.id == id }.map { $0 + 1 }
+    }
+
+    /// Filters first, then collections: the order of the chips and of ⇥ cycling.
+    var scopes: [PanelScope] {
+        HistoryFilter.allCases.map(PanelScope.filter) + collections.map { .collection($0.id) }
+    }
+
+    var currentCollection: CollectionSummary? {
+        collectionID.flatMap { id in collections.first { $0.id == id } }
     }
 
     // MARK: Presentation
@@ -88,13 +179,16 @@ final class PanelViewModel {
     /// Resets transient state and reloads; called every time the panel opens.
     func prepareForPresentation() {
         now = Date()
-        pendingDeleteID = nil
+        pendingDeleteIDs = []
         renamingID = nil
+        isCreatingCollection = false
+        isPreviewOpen = false
         notice = nil
         if !search.isEmpty {
-            search = ""  // triggers a debounced reload; replace it with an immediate one
+            withoutReload { search = "" }
         }
         selectedID = nil
+        selectedIDs = []
         reload()
         requestSearchFocus()
     }
@@ -108,8 +202,10 @@ final class PanelViewModel {
     /// Reloads the first page for the current query. Returns the task so callers (and tests) can await it.
     @discardableResult
     func reload(debounce: Bool = false) -> Task<Void, Never> {
+        if suppressReload, let loadTask { return loadTask }
         loadTask?.cancel()
         pageTask?.cancel()
+        pageTask = nil
         generation += 1
         let generation = generation
         let query = query
@@ -124,18 +220,26 @@ final class PanelViewModel {
                 let matching = try await repository.count(matching: query)
                 let total = try await repository.count()
                 let pins = try await repository.pinnedSummaries(limit: Self.quickPasteCount)
+                let collections = try await repository.collections()
                 guard generation == self.generation, !Task.isCancelled else { return }
                 self.items = page
                 self.matchingCount = matching
                 self.totalCount = total
                 self.quickPins = pins
+                self.collections = collections
+                if let id = self.collectionID, !collections.contains(where: { $0.id == id }) {
+                    self.collectionID = nil  // the collection was deleted elsewhere
+                }
                 self.hasMore = page.count < matching
                 self.hasLoaded = true
-                if let previousSelection, page.contains(where: { $0.id == previousSelection }) {
+                let visible = Set(page.map(\.id))
+                self.selectedIDs = self.selectedIDs.filter(visible.contains)
+                if let previousSelection, visible.contains(previousSelection) {
                     self.selectedID = previousSelection
                 } else {
                     self.selectedID = page.first?.id
                 }
+                if self.selectedIDs.count <= 1 { self.selectedIDs = self.selectedID.map { [$0] } ?? [] }
             } catch {
                 guard generation == self.generation, !Task.isCancelled else { return }
                 Log.storage.error("Panel load failed: \(String(describing: error), privacy: .public)")
@@ -169,34 +273,76 @@ final class PanelViewModel {
         return task
     }
 
+    /// Waits until no load is in flight (used by tests before tearing down storage).
+    func settle() async {
+        while let task = loadTask ?? pageTask {
+            await task.value
+            if task == loadTask { loadTask = nil }
+            if task == pageTask { pageTask = nil }
+        }
+    }
+
     // MARK: Navigation
 
-    func moveSelection(by offset: Int) {
+    /// ←/→ move the cursor; with `extend` (⇧) the selection grows or shrinks instead.
+    func moveSelection(by offset: Int, extend: Bool = false) {
         guard !items.isEmpty else { return }
         clearTransientState()
         let current = selectedIndex ?? (offset > 0 ? -1 : items.count)
         let next = min(max(current + offset, 0), items.count - 1)
-        selectedID = items[next].id
+        let id = items[next].id
+        if extend {
+            if selectedIDs.isEmpty, let selectedID { selectedIDs = [selectedID] }
+            if selectedIDs.contains(id), let previous = selectedID, previous != id {
+                selectedIDs.removeAll { $0 == previous }  // moving back over a selected card deselects it
+            } else if !selectedIDs.contains(id) {
+                selectedIDs.append(id)
+            }
+        } else {
+            selectedIDs = [id]
+        }
+        selectedID = id
         loadMoreIfNeeded()
     }
 
-    func select(_ id: UUID) {
+    /// Click selects one card; ⌘-click (`toggle`) adds or removes it from the selection.
+    func select(_ id: UUID, toggle: Bool = false) {
         if selectedID != id { clearTransientState() }
+        if toggle {
+            if selectedIDs.isEmpty, let selectedID { selectedIDs = [selectedID] }
+            if selectedIDs.contains(id), selectedIDs.count > 1 {
+                selectedIDs.removeAll { $0 == id }
+                selectedID = selectedIDs.last
+                return
+            }
+            if !selectedIDs.contains(id) { selectedIDs.append(id) }
+        } else {
+            selectedIDs = [id]
+        }
         selectedID = id
         loadMoreIfNeeded()
     }
 
     func cycleFilter(by offset: Int) {
         clearTransientState()
-        filter = filter.cycled(by: offset)
+        let all = scopes
+        let index = all.firstIndex(of: scope) ?? 0
+        scope = all[((index + offset) % all.count + all.count) % all.count]
     }
 
-    /// Esc: cancels pending actions, then clears the search, then closes.
+    /// Esc: cancels editing and pending actions, closes the preview, collapses a multi-selection,
+    /// clears the search, then closes the panel.
     func handleEscape() {
         if renamingID != nil {
             cancelRename()
-        } else if pendingDeleteID != nil || notice != nil {
+        } else if isCreatingCollection {
+            cancelNewCollection()
+        } else if !pendingDeleteIDs.isEmpty || notice != nil {
             clearTransientState()
+        } else if isPreviewOpen {
+            togglePreview()
+        } else if isMultiSelection {
+            selectedIDs = selectedID.map { [$0] } ?? []
         } else if !search.isEmpty {
             search = ""
         } else {
@@ -204,11 +350,16 @@ final class PanelViewModel {
         }
     }
 
-    // MARK: Actions
+    // MARK: Paste
 
+    /// ⏎: pastes the selection. Several items are pasted together (see `AppEnvironment.pasteMultiple`).
     func pasteSelected(mode: PasteMode = .original) {
-        guard let item = selectedItem else { return }
-        onPaste?(item, mode)
+        let selection = selectedItems
+        if selection.count > 1 {
+            onPasteMultiple?(selection, mode)
+        } else if let item = selection.first ?? selectedItem {
+            onPaste?(item, mode)
+        }
     }
 
     /// ⌘1–⌘9: pastes pinned item `number` (1-based) regardless of the current filter.
@@ -221,35 +372,36 @@ final class PanelViewModel {
         onPaste?(quickPins[index], mode)
     }
 
-    @discardableResult
-    func togglePinSelected() -> Task<Void, Never>? {
-        guard let item = selectedItem else { return nil }
-        clearTransientState()
-        return mutate { try await $0.setPinned(!item.isPinned, id: item.id) }
+    /// ⌥⏎: queues the selection and pastes the first item now.
+    func queueSelected(startNow: Bool) {
+        let selection = selectedItems
+        guard !selection.isEmpty else { return }
+        onQueue?(selection, startNow)
+        if !startNow {
+            notice = selection.count == 1 ? "Added to the paste queue" : "Added \(selection.count) items to the paste queue"
+        }
     }
 
-    /// ⌘⌫. Unpinned items are deleted immediately; pinned items need a second press.
+    // MARK: Pins
+
+    /// ⌘P: pins the selection, or unpins it if every selected item is already pinned.
     @discardableResult
-    func deleteSelected() -> Task<Void, Never>? {
-        guard let item = selectedItem else { return nil }
-        if item.isPinned, pendingDeleteID != item.id {
-            pendingDeleteID = item.id
-            notice = "Press ⌘⌫ again to delete this pinned item"
-            return nil
-        }
+    func togglePinSelected() -> Task<Void, Never>? {
+        let selection = selectedItems
+        guard !selection.isEmpty else { return nil }
         clearTransientState()
-        // Keep the selection at the same position after deletion.
-        if let index = selectedIndex {
-            let neighbour = items.indices.contains(index + 1) ? items[index + 1] : (index > 0 ? items[index - 1] : nil)
-            selectedID = neighbour?.id
+        let pin = selection.contains { !$0.isPinned }
+        let ids = selection.filter { $0.isPinned != pin }.map(\.id)
+        return mutate { repository in
+            for id in ids { try await repository.setPinned(pin, id: id) }
         }
-        return mutate { try await $0.delete(id: item.id) }
     }
 
     /// ⌥← / ⌥→ in the Pinned tab.
     @discardableResult
     func moveSelectedPin(by offset: Int) -> Task<Void, Never>? {
-        guard filter == .pinned, search.isEmpty, let item = selectedItem, item.isPinned else { return nil }
+        guard scope == .filter(.pinned), search.isEmpty, !isMultiSelection, let item = selectedItem, item.isPinned
+        else { return nil }
         clearTransientState()
         return mutate { try await $0.movePinned(id: item.id, by: offset) }
     }
@@ -257,13 +409,47 @@ final class PanelViewModel {
     /// Drag and drop in the Pinned tab.
     @discardableResult
     func movePin(_ id: UUID, toIndex index: Int) -> Task<Void, Never>? {
-        guard filter == .pinned, search.isEmpty else { return nil }
+        guard scope == .filter(.pinned), search.isEmpty else { return nil }
         return mutate { try await $0.movePinned(id: id, toIndex: index) }
     }
+
+    // MARK: Delete
+
+    /// ⌘⌫. Ordinary items are deleted immediately; permanent items (pinned or in a collection)
+    /// need a second press.
+    @discardableResult
+    func deleteSelected() -> Task<Void, Never>? {
+        let selection = selectedItems
+        guard !selection.isEmpty else { return nil }
+        let ids = selection.map(\.id)
+        if selection.contains(where: \.isPermanent), pendingDeleteIDs != ids {
+            pendingDeleteIDs = ids
+            notice =
+                selection.count == 1
+                ? "Press ⌘⌫ again to delete this \(selection[0].isPinned ? "pinned item" : "item from your collections")"
+                : "Press ⌘⌫ again to delete \(selection.count) items, including pinned or collected ones"
+            return nil
+        }
+        clearTransientState()
+        // Keep the cursor at the same position after deletion.
+        let removed = Set(ids)
+        if let index = selectedIndex {
+            let after = items[index...].first { !removed.contains($0.id) }
+            let before = items[..<index].last { !removed.contains($0.id) }
+            selectedID = (after ?? before)?.id
+            selectedIDs = selectedID.map { [$0] } ?? []
+        }
+        return mutate { repository in
+            for id in ids { try await repository.delete(id: id) }
+        }
+    }
+
+    // MARK: Titles
 
     func beginRenameSelected() {
         guard let item = selectedItem else { return }
         clearTransientState()
+        isCreatingCollection = false
         renamingID = item.id
     }
 
@@ -280,14 +466,98 @@ final class PanelViewModel {
         requestSearchFocus()
     }
 
+    // MARK: Collections
+
+    /// Adds the selection to a collection, or removes it if every selected item is already in it.
+    @discardableResult
+    func toggleSelectedMembership(in collectionID: UUID) -> Task<Void, Never>? {
+        let selection = selectedItems
+        guard !selection.isEmpty else { return nil }
+        let add = selection.contains { !$0.collectionIDs.contains(collectionID) }
+        let ids = selection.map(\.id)
+        let name = collections.first { $0.id == collectionID }?.name ?? "collection"
+        notice = add ? "Added to \(name)" : "Removed from \(name)"
+        return mutate { try await $0.setMembership(itemIDs: ids, collectionID: collectionID, isMember: add) }
+    }
+
+    /// Membership of the selection in a collection: all, some or none of the selected items.
+    func membership(of collectionID: UUID) -> (all: Bool, some: Bool) {
+        let selection = selectedItems
+        let members = selection.filter { $0.collectionIDs.contains(collectionID) }.count
+        return (all: !selection.isEmpty && members == selection.count, some: members > 0)
+    }
+
+    func beginNewCollection() {
+        clearTransientState()
+        renamingID = nil
+        isCreatingCollection = true
+    }
+
+    /// Creates a collection and adds the current selection to it.
+    @discardableResult
+    func commitNewCollection(_ name: String) -> Task<Void, Never>? {
+        guard isCreatingCollection else { return nil }
+        isCreatingCollection = false
+        requestSearchFocus()
+        let ids = selectedItems.map(\.id)
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        notice = ids.isEmpty ? "Created \(trimmed)" : "Added to \(trimmed)"
+        return mutate { repository in
+            let collectionID = try await repository.createCollection(name: trimmed)
+            if !ids.isEmpty { try await repository.setMembership(itemIDs: ids, collectionID: collectionID, isMember: true) }
+        }
+    }
+
+    func cancelNewCollection() {
+        isCreatingCollection = false
+        requestSearchFocus()
+    }
+
+    // MARK: Snippets and preview
+
+    func newSnippet() {
+        onNewSnippet?()
+    }
+
+    /// ⌘E: edit the text of the selected item (text-based items only).
+    func editSelected() {
+        guard let item = selectedItem else { return }
+        guard item.kind.isTextual else {
+            notice = "Only text items can be edited"
+            return
+        }
+        onEdit?(item)
+    }
+
+    /// ⌘Y: shows or hides the larger preview of the selected item.
+    func togglePreview() {
+        isPreviewOpen.toggle()
+        onPreviewChange?(isPreviewOpen ? selectedID : nil)
+    }
+
+    func closePreview() {
+        guard isPreviewOpen else { return }
+        isPreviewOpen = false
+        onPreviewChange?(nil)
+    }
+
+    // MARK: External changes
+
     /// Called when history changed elsewhere (a new capture). Reloads only if results are shown.
     func historyDidChange(isVisible: Bool) {
         if isVisible { reload() } else { hasLoaded = false }
     }
 
     private func clearTransientState() {
-        pendingDeleteID = nil
+        pendingDeleteIDs = []
         notice = nil
+    }
+
+    private func withoutReload(_ body: () -> Void) {
+        suppressReload = true
+        body()
+        suppressReload = false
     }
 
     /// Runs a repository mutation, then reloads and notifies observers.

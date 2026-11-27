@@ -38,11 +38,22 @@ struct GeneralSettingsPane: View {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(DesignTokens.Palette.critical)
                 }
+                LabeledContent("Paste next queued item") {
+                    ShortcutRecorderView(
+                        environment: environment, keyPath: \.queueHotkey, defaultValue: .queueNextDefault,
+                        label: "Paste queue shortcut")
+                }
+                if let error = environment.queueHotkeyError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(DesignTokens.Palette.critical)
+                }
             } header: {
                 Text("Keyboard shortcut")
             } footer: {
-                Text("Works in every app. Click the shortcut, then press a new combination that includes ⌘, ⌥ or ⌃.")
-                    .settingsFootnote()
+                Text(
+                    "Both work in every app. The paste-queue shortcut is only active while a queue is waiting (queue items in the panel with ⌥⏎). Click a shortcut, then press a new combination that includes ⌘, ⌥ or ⌃."
+                )
+                .settingsFootnote()
             }
 
             Section {

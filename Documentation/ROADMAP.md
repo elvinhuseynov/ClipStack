@@ -32,7 +32,7 @@ Also delivered: **permanent pinned items** (titles, ordering, ⌘1–⌘9, menu 
 - Launch at login (`SMAppService.mainApp`)
 - Multiple displays, fullscreen apps, Spaces
 
-## Milestone 4: Productivity
+## Milestone 4: Productivity ✅
 Collections, permanent snippets, multi-select, sequential paste queue, better classification, search filters, Vision OCR for images, expanded previews.
 
 ## Milestone 5: Developer tools (optional, out of the main panel)

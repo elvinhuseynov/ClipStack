@@ -10,6 +10,8 @@ enum ContentKind: String, Codable, Sendable, CaseIterable, Identifiable {
     case link
     case image
     case file
+    /// A colour literal (`#4A7AF6`, `rgb(…)`, `hsl(…)`). Added in Milestone 4.
+    case color
 
     var id: String { rawValue }
 
@@ -21,6 +23,7 @@ enum ContentKind: String, Codable, Sendable, CaseIterable, Identifiable {
         case .link: "Link"
         case .image: "Image"
         case .file: "File"
+        case .color: "Color"
         }
     }
 
@@ -33,13 +36,14 @@ enum ContentKind: String, Codable, Sendable, CaseIterable, Identifiable {
         case .link: "link"
         case .image: "photo"
         case .file: "doc"
+        case .color: "paintpalette"
         }
     }
 
     /// Whether this kind is backed by textual content.
     var isTextual: Bool {
         switch self {
-        case .text, .richText, .code, .link: true
+        case .text, .richText, .code, .link, .color: true
         case .image, .file: false
         }
     }

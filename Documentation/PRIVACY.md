@@ -51,11 +51,17 @@ For each captured copy, ClipStack stores:
 
 Files are stored as **file paths only**; their contents are never copied.
 
+**Text in images.** When "Recognize text in images" is on (the default), ClipStack runs Apple's Vision text recognition **on this Mac** on copied images. It works offline, and no images or text leave the device. The recognized text is stored with the item so search can find it. If it looks sensitive (API keys, card numbers and so on, with detection on), it is not stored. Turn this off in Settings › Privacy; text already recognized stays until the item is deleted.
+
+**Snippets** are text you write in ClipStack. They are not passed through sensitive-content detection, because you typed them deliberately. Avoid storing secrets as snippets.
+
+**The paste queue** lives in memory only and is never written to disk.
+
 ## Deleting data
 
 - **Individual item.** ⌘⌫ in the panel, or the card's context menu. A pinned item needs a second ⌘⌫.
 - **Clear History.** Available from the menu or Settings › Privacy. It deletes every unpinned item and its payload files.
-- **Pinned items are permanent.** Expiry and Clear History never remove them; unpin an item to make it deletable by those. Avoid pinning secrets.
+- **Pinned and collected items are permanent.** Expiry and Clear History never remove them. Unpin an item or remove it from its collections to make it subject to those again. Avoid pinning or collecting secrets.
 - **Automatic expiry.** Settings › History (default 30 days, 2,000 items, 512 MB). This applies to unpinned items only.
 - **Everything.** Delete the folder above and run `defaults delete app.clipstack.ClipStack`.
 

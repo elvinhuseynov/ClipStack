@@ -18,7 +18,7 @@ enum ContentHasher {
         case .image:
             let image = items.flatMap { $0 }.first { PasteboardTypes.imageTypes.contains($0.type) }
             return "image:" + sha256Hex(image?.data ?? Data())
-        case .text, .richText, .code, .link:
+        case .text, .richText, .code, .link, .color:
             return "text:" + sha256Hex(Data(normalizedText(classification.plainText ?? "").utf8))
         }
     }

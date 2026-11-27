@@ -15,6 +15,7 @@ final class SettingsWindowController: NSWindowController {
         tabs.transitionOptions = []
         tabs.addTabViewItem(Self.tab("General", symbol: "gearshape", GeneralSettingsPane(environment: environment)))
         tabs.addTabViewItem(Self.tab("History", symbol: "clock.arrow.circlepath", HistorySettingsPane(environment: environment)))
+        tabs.addTabViewItem(Self.tab("Collections", symbol: "folder", CollectionsSettingsPane(environment: environment)))
         tabs.addTabViewItem(Self.tab("Privacy", symbol: "hand.raised", PrivacySettingsPane(environment: environment)))
         tabs.addTabViewItem(Self.tab("Advanced", symbol: "slider.horizontal.3", AdvancedSettingsPane(environment: environment)))
 
@@ -31,8 +32,11 @@ final class SettingsWindowController: NSWindowController {
         fatalError("init(coder:) is not supported")
     }
 
-    func show() {
+    func show(tab: Int? = nil) {
         guard let window else { return }
+        if let tab, let tabs = window.contentViewController as? NSTabViewController, tabs.tabViewItems.indices.contains(tab) {
+            tabs.selectedTabViewItemIndex = tab
+        }
         if !window.isVisible { window.center() }
         NSApp.activate()
         showWindow(nil)

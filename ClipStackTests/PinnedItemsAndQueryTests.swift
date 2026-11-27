@@ -80,7 +80,7 @@ final class PinnedItemsAndQueryTests: XCTestCase {
         try await repository.setPinned(true, id: ids[0])
         try await repository.setTitle("Important", id: ids[0])
 
-        try await repository.deleteAll(keepPinned: true)
+        try await repository.deleteAll(keepPermanent: true)
         try await repository.upsert(Fixtures.textRecord("keep me"), duplicateHandling: .moveToTop)
 
         let remaining = try await repository.summaries()

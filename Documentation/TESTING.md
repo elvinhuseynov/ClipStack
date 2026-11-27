@@ -33,12 +33,21 @@ The tests are XCTest tests, hosted by the app. When `AppEnvironment` detects XCT
 | `PanelViewModelTests` | 10 | Initial selection, clamped navigation, paging near the end, filter and search, ⌘1–⌘9 mapping and paste, double-press delete for pins, pin toggling and reorder, rename, Escape behaviour |
 | `HotkeyTests` | 8 | Display order ⌃⌥⇧⌘, Carbon modifiers, validation, Codable, creation from key events, key names, real register/unregister |
 | `PasteServiceTests` | 7 | Pastes into the target (activating it if needed) with the layout key code; each copy-only fallback (disabled, no Accessibility, secure input, no target, failed event); plain-text paste; never re-captured |
+| `SearchQueryTests` | 6 | Words, phrases, AND semantics, term cap, `app:` `type:` `is:` tokens and aliases, unknown keys and URLs as words, absolute and relative dates |
+| `ColorAndLinkClassificationTests` | 5 | Colour literals (hex, rgb, hsl, alpha) and look-alikes that are not colours; bare emails and domains as links; file names that are not links; one-line shell commands as code |
+| `SearchFilterIntegrationTests` | 1 | Tokens against a real store: app name and bundle ID, type ∩ tab, date ranges, AND words, phrases, `is:pinned` |
+| `CollectionsTests` | 3 | Create, rename, reorder, delete; membership (idempotent), scoped queries and search; collected items survive Clear History and retention; deleting a collection keeps its items |
+| `SnippetTests` | 2 | New snippet is pinned, titled, collected and searchable; editing replaces the content (plain text) and later copies merge into it |
+| `TextRecognitionTests` | 3 | Real Vision OCR on a rendered image; the scheduler indexes text, skips sensitive text, notifies, and does nothing when disabled |
+| `SchemaV2MigrationTests` | 1 | A real V2 store opened with V3: pins and titles intact, search index and app search backfilled |
+| `PasteQueueTests` | 2 | Advance, numbering, change callbacks; append to an active queue versus start a new one |
+| `PanelMultiSelectionTests` | 8 | ⇧-arrow extend and shrink, ⌘-click toggle, Esc collapse, multi paste and queue, bulk pin, bulk delete confirmation, scope cycling into collections, membership toggling, new collection from the selection, edit is text-only, preview follows the selection |
 | `PerformanceTests` | 3 | 10k-item history including panel page and search timings, processor throughput, 4000×3000 thumbnail. Timings are printed as `PERF` lines. |
 
-Total: **141 tests**.
+Total: **172 tests**.
 
 The global hotkey being pressed, real ⌘V delivery to other apps, and the window behaviour of the panel can't be unit-tested; they are in the manual checklist below. Panel visuals are checked with DEBUG demo mode:
-`ClipStack.app/Contents/MacOS/ClipStack --demo --show-panel [--panel-filter=pinned] [--appearance=light|dark]`.
+`open -n build/DerivedData/Build/Products/Debug/ClipStack.app --args --demo --keep-panel --show-panel [--panel-filter=pinned] [--panel-search=revenue] [--select-three] [--show-preview] [--appearance=light|dark]`, `--show-settings --settings-tab=2`, or `--new-snippet`.
 Demo mode uses sample data in memory and never reads your clipboard.
 
 ## Manual integration checklist
@@ -75,6 +84,15 @@ Before starting: run `Scripts/setup-signing.sh`, then `Scripts/run.sh Release` (
 | 24 | Light and dark mode | Switch the appearance setting (System, Light, Dark) | Panel and Settings legible in both |
 | 25 | Reduce Motion | Accessibility › Display › Reduce Motion on; open and close the panel | No fade |
 | 26 | Idle CPU | Activity Monitor for 5 minutes | Under 1% CPU on average |
+| 27 | Collections | ⌘L › New Collection… on a card; add two more items with ⌘L; ⇥ to the collection chip; Clear History | Chip shows the 3 items; they survive Clear History; the menu bar Collections submenu lists them |
+| 28 | Snippet | ⌘N, type a title and text, Save; search for the title; paste it | Pinned "Snippet" card; found by title; pastes the text |
+| 29 | Edit | ⌘E on a text card, change the text, Save | The card shows the new text; pasting gives the new text |
+| 30 | Paste together | Select 3 text cards (⇧→), ⏎ in TextEdit | All three pasted, one per line |
+| 31 | Paste queue | Select 3 items including an image, ⌥⏎ in TextEdit, then ⌃⌘V twice | Each press pastes the next one; toast shows "n of 3"; the queue section in the menu bar counts down; ⌃⌘V is free again afterwards |
+| 32 | Search filters | `app:safari`, `type:image`, `after:today`, `"exact phrase"` | Results narrow as described in the README |
+| 33 | Text in images | Take a screenshot of text to the clipboard (⌘⌃⇧4); wait a second; search a word from it | The screenshot is found; ⌘Y shows the recognized text; Copy Text works |
+| 34 | Preview | ⌘Y on text, code, image, file and colour cards; ←/→ while open | Larger preview beside the panel, following the selection; ⎋ closes it first |
+| 35 | Colours and links | Copy `#4A7AF6`, `someone@example.com`, `apple.com` | Colour swatch card; link cards with the host |
 
 ## Measuring performance
 

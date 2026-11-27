@@ -48,12 +48,16 @@ final class PanelLayoutTests: XCTestCase {
 @MainActor
 final class PanelViewModelTests: XCTestCase {
     private var storage: TemporaryStorage!
+    /// Models created by a test; their in-flight loads finish before the store is deleted.
+    private var models: [PanelViewModel] = []
 
     override func setUp() async throws {
         storage = try TemporaryStorage()
+        models = []
     }
 
     override func tearDown() async throws {
+        for model in models { await model.settle() }
         storage.tearDown()
     }
 
@@ -66,6 +70,7 @@ final class PanelViewModelTests: XCTestCase {
         let ids = try await repository.summaries().reversed().map(\.id)  // oldest first
         for index in pinned { try await repository.setPinned(true, id: ids[index]) }
         let model = PanelViewModel(repository: repository)
+        models.append(model)
         await model.reload().value
         return (model, Array(ids))
     }

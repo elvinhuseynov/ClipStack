@@ -1,5 +1,75 @@
 # Progress
 
+## 2026-11-27: Milestone 4, productivity
+
+### Done
+- **Collections:**
+  - Named groups. Items in a collection are permanent, like pins.
+  - Chips in the panel after the filters, reached with ⇥ as well.
+  - ⌘L menu (✓ in it, – partly in it, New Collection… with an inline name field), plus a context-menu submenu.
+  - Settings › Collections to create, rename, reorder and delete.
+  - Menu bar submenus.
+- **Snippets:**
+  - ⌘N, the panel button or the menu bar opens an editor window: title, text, optional collection.
+  - Snippets are saved pinned.
+  - ⌘E edits the text of any text item; rich text becomes plain, and the editor says so.
+- **Multi-select:**
+  - ⇧←/⇧→ and ⌘-click (or ⇧-click), with numbered badges.
+  - ⏎ pastes text items together, one per line.
+  - ⌘P, ⌘⌫ (confirmation needed for permanent items) and ⌘L act on the whole selection.
+- **Paste queue:**
+  - ⌥⏎ pastes the first selected item now and queues the rest.
+  - ⌘J or the context menu adds items to the queue.
+  - ⌃⌘V pastes the next item in any app. It can be changed in Settings and is registered only while a queue is active.
+  - Toasts show "n of N"; the menu bar shows the queue and a Clear Queue item.
+- **Search filters:** `app:`, `type:`, `is:pinned`, `after:` / `before:` (dates or relative such as `7d` and `yesterday`), `"phrases"`. Words are combined with AND.
+- **Classification:** a new Color kind (hex, rgb, hsl) with a swatch card. Bare emails and domains are recognized as links; file names such as `notes.txt` are not.
+- **Text recognition:**
+  - On-device Vision OCR runs in the background on copied images, including images already in history after migration.
+  - Recognized text is searchable and shown in the preview with Copy Text.
+  - Sensitive recognized text is not indexed. A Privacy setting turns this off.
+- **Expanded preview (⌘Y):**
+  - A window beside the panel that follows the selection.
+  - Shows full text with character, word and line counts, the full image with its recognized text, the full file list, or a large colour swatch with hex and RGB.
+  - The header has metadata and collection names.
+- **Schema V3** with a lightweight migration and a launch-time backfill. Migration tests cover both V1 and V2 stores.
+
+### Verification
+- `Scripts/verify.sh` passed: lint, warning-free Debug and Release builds, **172/172 tests** (31 new). Three consecutive clean runs after fixing a test-teardown race.
+- **Visual checks** (demo mode, no real data):
+  - the panel with a 3-item selection, collection chips, a colour card and the recognized-text indicator
+  - OCR search ("revenue" finds a screenshot)
+  - the preview window
+  - Settings › Collections
+  - the snippet editor (initial size fixed after the check)
+- **Live app:** the store was backed up to `Backup-pre-v3-*`, then the Release build replaced the M3 instance. Your V2 history migrated without recovery, and maintenance backfilled 4 items.
+
+### Measurements
+
+| Metric | Result |
+|---|---|
+| Idle CPU (60 s, live Release) | **0.05%** |
+| Memory footprint | **23 MB** |
+| First panel page (10k items) | 13–15 ms |
+| Search + count (10k items) | 16–25 ms |
+| OCR of a 1600×1000 screenshot | ~0.4 s (background, first run includes model load) |
+
+### Not verified automatically
+TESTING.md rows 27–35 need real interaction:
+- the queue shortcut pasting into other apps
+- pasting several items into TextEdit
+- the snippet and edit flows
+- OCR on a real screenshot
+- ⌘L menu keyboard navigation
+
+### Known limitations
+- Search matches at most 4 separate words; further words are joined into the last one.
+- Several selected items containing images or files are pasted as a queue, not all at once.
+- Editing an item's text stores plain text; formatting is removed (the editor warns).
+- OCR results depend on Vision. Handwriting and very small text may not be recognized.
+- The paste queue is not kept across restarts.
+
+
 ## 2026-11-27: Milestone 3, system integration
 
 ### Done

@@ -167,3 +167,70 @@ The previous clipboard contents are **not** restored after pasting. The pasted i
 ## D23. Launch at login
 
 Launch at login uses `SMAppService.mainApp`. The toggle always shows the live system status, including "requires approval", rather than a stored flag.
+
+## D24. Milestone 4 scope
+
+The spec lists nine M4 features, each implemented so the core panel stays simple:
+
+| Feature | How it was done |
+|---|---|
+| Collections | Named, many-to-many groups |
+| Snippets | Written by the user and saved as pinned items |
+| Multi-selection | ⇧←/⇧→ and ⌘-click |
+| Paste queue | Pastes the next item on a global shortcut |
+| Improved classification | Colors, bare emails and domains |
+| Search filters | Tokens in the search field |
+| OCR | On-device Vision |
+| Preview expansion | A separate preview window |
+| Paste as plain text | Already done in M3 |
+
+Everything new is reachable from the keyboard and the context menu. The footer hints and the empty states teach it.
+
+## D25. Collections are permanent
+
+Items in any collection never expire and survive Clear History, like pins (D17). Deleting a collection does not delete its items; they become ordinary history again.
+
+Collection scope is applied by first loading the collection's member IDs, then filtering with `members.contains(id)`. This uses an IN query and avoids a to-many predicate.
+
+## D26. Schema V3 and the search index
+
+V3 adds:
+- the `ClipboardCollection` entity
+- `searchIndex` (title + content, plus recognized text for images)
+- `sourceSearchText`
+- `recognizedText` and `ocrStatus`
+- `isSnippet`
+
+The migration from V2 is lightweight. `performMaintenance()` backfills `searchIndex` and `sourceSearchText` at launch; migrated images are queued for text recognition. The fetch predicate is built from `PredicateExpressions` builders (see ARCHITECTURE.md › Search predicate).
+
+## D27. Paste queue uses a shortcut, not keystroke monitoring
+
+Some clipboard managers advance a "paste stack" by watching every ⌘V the user types. That requires observing all keystrokes (Input Monitoring). ClipStack instead registers a second Carbon hotkey (default ⌃⌘V), which:
+- needs no extra permission
+- sees only that one combination
+- is registered **only while a queue is active**, so it never blocks the combination otherwise
+
+The queue lives in memory and is not persisted.
+
+## D28. Pasting several items
+
+| Selection | ⏎ does |
+|---|---|
+| All text-based | Pastes once as plain text, joined with newlines |
+| Includes images or files | Starts a paste queue instead |
+
+Images and files can't be concatenated, and posting several ⌘V events quickly would race with the target app reading the clipboard.
+
+## D29. Text recognition (OCR)
+
+Recognition uses `VNRecognizeTextRequest` (accurate level, automatic language detection) on an image downscaled to at most 2,400 px. It runs one image at a time in the background, after capture rather than during it. The capture path stays fast, and existing images are processed after migration.
+
+Recognized text that looks sensitive (with detection on) is not indexed. It can be turned off in Settings › Privacy.
+
+## D30. Snippets skip sensitive-content detection
+
+A snippet is text the user typed and saved on purpose, so the heuristic secret filter is not applied. Editing a rich-text item saves plain text, and the editor says so. A snippet is pinned when saved, so it is permanent.
+
+## D31. Preview window never becomes key
+
+The ⌘Y preview is a separate non-activating panel that cannot become key. The clipboard panel therefore keeps keyboard focus (←/→ change the previewed item), while the mouse can still scroll and click in the preview.

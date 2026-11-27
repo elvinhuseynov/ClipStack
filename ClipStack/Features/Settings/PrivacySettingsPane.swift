@@ -30,9 +30,10 @@ struct PrivacySettingsPane: View {
             Section {
                 Toggle("Pause clipboard monitoring", isOn: $settings.isMonitoringPaused)
                 Toggle("Skip text that looks sensitive", isOn: $settings.sensitiveDetectionEnabled)
+                Toggle("Recognize text in images", isOn: $settings.recognizeText)
             } footer: {
                 Text(
-                    "Detects common secrets such as private keys, API tokens and card numbers before they are saved. Detection is heuristic and cannot recognise every kind of sensitive information. Content that password managers mark as concealed or transient is always skipped."
+                    "Detects common secrets such as private keys, API tokens and card numbers before they are saved. Detection is heuristic and cannot recognise every kind of sensitive information. Content that password managers mark as concealed or transient is always skipped. Text recognition runs on this Mac (Vision) and makes text in screenshots searchable; recognised text that looks sensitive is not indexed."
                 )
                 .settingsFootnote()
             }

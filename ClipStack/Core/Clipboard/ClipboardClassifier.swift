@@ -73,6 +73,11 @@ struct ClipboardClassifier: Sendable {
         if let host = Self.linkHost(for: text) {
             classification.kind = .link
             classification.urlHost = host
+        } else if ColorValue.parse(text) != nil {
+            classification.kind = .color
+        } else if let host = Self.bareLinkHost(for: text) {
+            classification.kind = .link
+            classification.urlHost = host
         } else if let language = CodeDetector.detect(text) {
             classification.kind = .code
             classification.detectedLanguage = language.rawValue
@@ -136,6 +141,38 @@ struct ClipboardClassifier: Sendable {
         }
         guard let host = components.host, !host.isEmpty, host.contains(".") || host == "localhost" else { return nil }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    /// Common top-level domains, so "example.com" is a link but "notes.txt" or "main.swift" is not.
+    static let commonTopLevelDomains: Set<String> = [
+        "com", "org", "net", "io", "dev", "app", "co", "ai", "edu", "gov", "me", "info", "biz", "xyz", "tech",
+        "cloud", "site", "online", "blog", "uk", "de", "fr", "es", "it", "nl", "ru", "az", "tr", "us", "ca", "au",
+        "jp", "cn", "in", "br", "ch", "se", "no", "pl", "eu",
+    ]
+
+    /// Host for a bare email address ("name@example.com") or scheme-less domain ("www.apple.com/mac").
+    static func bareLinkHost(for text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty, trimmed.count <= 512, !trimmed.contains(where: { $0.isWhitespace }) else { return nil }
+
+        if let at = trimmed.firstIndex(of: "@") {
+            let local = trimmed[..<at]
+            let domain = String(trimmed[trimmed.index(after: at)...])
+            guard !local.isEmpty, !local.contains("/"), isDomain(domain) else { return nil }
+            return domain
+        }
+        let hostPart = String(trimmed.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+        guard isDomain(hostPart) else { return nil }
+        return hostPart.hasPrefix("www.") ? String(hostPart.dropFirst(4)) : hostPart
+    }
+
+    private static func isDomain(_ host: String) -> Bool {
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count >= 2, let tld = labels.last, commonTopLevelDomains.contains(String(tld)) else { return false }
+        return labels.allSatisfy { label in
+            !label.isEmpty && label.count <= 63 && !label.hasPrefix("-") && !label.hasSuffix("-")
+                && label.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
+        }
     }
 
     // MARK: Files

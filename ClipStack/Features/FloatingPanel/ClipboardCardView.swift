@@ -3,7 +3,12 @@ import SwiftUI
 /// One clipboard item in the panel. Each kind has its own preview layout.
 struct ClipboardCardView: View {
     let item: ClipboardItemSummary
+    /// Part of the selection (single or multiple).
     let isSelected: Bool
+    /// The keyboard cursor within the selection.
+    let isCursor: Bool
+    /// 1-based position in a multi-selection.
+    let selectionNumber: Int?
     let quickNumber: Int?
     let isRenaming: Bool
     let isPendingDelete: Bool
@@ -47,17 +52,36 @@ struct ClipboardCardView: View {
 
     private var header: some View {
         HStack(spacing: DesignTokens.Spacing.xs + 2) {
-            if let bundleID = item.sourceBundleID {
-                AppIconView(bundleID: bundleID, size: 16)
+            if item.isSnippet {
+                Image(systemName: "square.and.pencil").frame(width: 16, height: 16).foregroundStyle(.secondary)
+                Text("Snippet").lineLimit(1).foregroundStyle(.secondary)
             } else {
-                Image(systemName: "app.dashed").frame(width: 16, height: 16).foregroundStyle(.tertiary)
+                if let bundleID = item.sourceBundleID {
+                    AppIconView(bundleID: bundleID, size: 16)
+                } else {
+                    Image(systemName: "app.dashed").frame(width: 16, height: 16).foregroundStyle(.tertiary)
+                }
+                Text(item.sourceAppName ?? "Unknown app")
+                    .lineLimit(1)
+                    .foregroundStyle(.secondary)
             }
-            Text(item.sourceAppName ?? "Unknown app")
-                .lineLimit(1)
-                .foregroundStyle(.secondary)
             Spacer(minLength: 0)
+            if !item.collectionIDs.isEmpty {
+                Image(systemName: "folder.fill")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .help("In \(item.collectionIDs.count == 1 ? "a collection" : "\(item.collectionIDs.count) collections")")
+            }
             if item.isPinned {
                 pinBadge
+            }
+            if let selectionNumber {
+                Text("\(selectionNumber)")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .frame(minWidth: 16, minHeight: 16)
+                    .background(Circle().fill(DesignTokens.Palette.selection))
+                    .foregroundStyle(.white)
+                    .accessibilityLabel("Selected, number \(selectionNumber)")
             }
         }
         .font(DesignTokens.Typography.cardMeta)
@@ -113,6 +137,8 @@ struct ClipboardCardView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        case .color:
+            ColorSwatch(text: item.previewText)
         case .code:
             Text(Self.clip(item.previewText))
                 .font(DesignTokens.Typography.cardCode)
@@ -128,6 +154,10 @@ struct ClipboardCardView: View {
         HStack(spacing: DesignTokens.Spacing.xs) {
             Image(systemName: item.kind.symbolName)
             Text(kindLabel).lineLimit(1)
+            if item.hasRecognizedText {
+                Image(systemName: "text.viewfinder")
+                    .help("Text in this image is searchable")
+            }
             Spacer(minLength: DesignTokens.Spacing.xs)
             Text(Self.relativeTime(item.lastCopiedAt, now: now)).lineLimit(1)
         }
@@ -136,12 +166,17 @@ struct ClipboardCardView: View {
     }
 
     private var selectionBorder: some View {
-        RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
-            .strokeBorder(
-                isPendingDelete
-                    ? DesignTokens.Palette.critical
-                    : (isSelected ? DesignTokens.Palette.selection : DesignTokens.Palette.separator.opacity(0.5)),
-                lineWidth: isSelected || isPendingDelete ? 2 : 0.5)
+        let color: Color =
+            isPendingDelete
+            ? DesignTokens.Palette.critical
+            : (isSelected ? DesignTokens.Palette.selection : DesignTokens.Palette.separator.opacity(0.5))
+        let width: CGFloat = isPendingDelete || isCursor ? 2 : (isSelected ? 1.5 : 0.5)
+        return RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
+            .strokeBorder(color.opacity(isSelected && !isCursor && !isPendingDelete ? 0.7 : 1), lineWidth: width)
+            .background(
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
+                    .fill(isSelected && selectionNumber != nil ? DesignTokens.Palette.selection.opacity(0.06) : .clear)
+            )
     }
 
     // MARK: Text
@@ -152,6 +187,8 @@ struct ClipboardCardView: View {
             item.detectedLanguage.flatMap(CodeLanguage.init(rawValue:))?.displayName ?? "Code"
         case .image:
             if let width = item.imageWidth, let height = item.imageHeight { "\(width) × \(height)" } else { "Image" }
+        case .color:
+            ColorValue.parse(item.previewText)?.hexString ?? "Color"
         case .file:
             item.fileCount > 1
                 ? "\(item.fileCount) files" : IconCache.fileTypeDescription(fileName: item.fileNames.first ?? "")
@@ -162,6 +199,7 @@ struct ClipboardCardView: View {
 
     private var accessibilityDescription: String {
         var parts = [item.isPinned ? "Pinned \(item.kind.displayName)" : item.kind.displayName]
+        if item.isSnippet { parts.append("snippet") }
         if let title = item.customTitle { parts.append(title) }
         parts.append(item.menuTitle)
         if let app = item.sourceAppName { parts.append("from \(app)") }
@@ -201,5 +239,27 @@ private struct TitleEditor: View {
                 focused = true
             }
             .accessibilityLabel("Item title")
+    }
+}
+
+/// A colour sample for colour cards.
+private struct ColorSwatch: View {
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.s) {
+            if let color = ColorValue.parse(text) {
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.medium, style: .continuous)
+                    .fill(Color(.sRGB, red: color.red, green: color.green, blue: color.blue, opacity: color.alpha))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: DesignTokens.Radius.medium, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5)
+                    )
+                    .frame(maxHeight: .infinity)
+            }
+            Text(text.trimmingCharacters(in: .whitespacesAndNewlines))
+                .font(DesignTokens.Typography.cardCode)
+                .lineLimit(1)
+        }
     }
 }
