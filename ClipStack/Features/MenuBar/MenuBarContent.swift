@@ -13,14 +13,16 @@ struct MenuBarLabel: View {
 
 /// The menu shown from the menu bar icon.
 ///
-/// In Milestone 1 this is the review surface for the clipboard engine: status, recent items
-/// (click to copy back), pause, clear and settings. The floating panel arrives in Milestone 2.
+/// Quick access without opening the panel: pinned items and the most recent items
+/// (click to copy back), plus status, pause, clear and settings.
 struct MenuBarContent: View {
     let environment: AppEnvironment
 
     var body: some View {
         let history = environment.history
         let settings = environment.settings
+
+        Button("Open Clipboard Panel") { environment.showPanel() }
 
         Text(statusLine)
 
@@ -31,6 +33,20 @@ struct MenuBarContent: View {
         }
 
         Divider()
+
+        if !history.pinned.isEmpty {
+            Section("Pinned") {
+                ForEach(history.pinned) { item in
+                    Button {
+                        Task { await history.copyToClipboard(item.id) }
+                    } label: {
+                        Label(item.menuTitle.isEmpty ? item.kind.displayName : item.menuTitle, systemImage: item.kind.symbolName)
+                    }
+                    .help("Copy to the clipboard")
+                }
+            }
+            Divider()
+        }
 
         if history.recent.isEmpty {
             Text("No clipboard history yet")

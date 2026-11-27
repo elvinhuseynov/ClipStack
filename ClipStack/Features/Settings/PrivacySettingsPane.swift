@@ -138,23 +138,3 @@ struct PrivacySettingsPane: View {
         }
     }
 }
-
-/// The icon of an installed application, or a generic icon if it is not installed.
-struct AppIconView: View {
-    let bundleID: String
-    var size: CGFloat = 20
-
-    var body: some View {
-        Image(nsImage: Self.icon(for: bundleID))
-            .resizable()
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
-    }
-
-    static func icon(for bundleID: String) -> NSImage {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return NSWorkspace.shared.icon(forFile: url.path)
-        }
-        return NSWorkspace.shared.icon(for: .applicationBundle)
-    }
-}

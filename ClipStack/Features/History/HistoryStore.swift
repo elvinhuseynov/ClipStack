@@ -8,8 +8,11 @@ import Observation
 @Observable
 final class HistoryStore {
     nonisolated static let recentLimit = 10
+    nonisolated static let pinnedMenuLimit = 20
 
     private(set) var recent: [ClipboardItemSummary] = []
+    /// Pinned items in pin order, for the menu bar.
+    private(set) var pinned: [ClipboardItemSummary] = []
     private(set) var totalCount = 0
 
     @ObservationIgnored private let repository: ClipboardRepository
@@ -24,8 +27,10 @@ final class HistoryStore {
     func refresh() async {
         do {
             async let items = repository.summaries(limit: Self.recentLimit)
+            async let pins = repository.pinnedSummaries(limit: Self.pinnedMenuLimit)
             async let count = repository.count()
             recent = try await items
+            pinned = try await pins
             totalCount = try await count
         } catch {
             Log.storage.error("History refresh failed: \(String(describing: error), privacy: .public)")
@@ -69,9 +74,10 @@ final class HistoryStore {
         await refresh()
     }
 
-    func clearHistory(keepPinned: Bool) async {
+    /// Deletes all unpinned items. Pinned items are permanent and must be unpinned to be deleted.
+    func clearHistory() async {
         do {
-            let removed = try await repository.deleteAll(keepPinned: keepPinned)
+            let removed = try await repository.deleteAll(keepPinned: true)
             Log.storage.info("Cleared \(removed, privacy: .public) items")
         } catch {
             Log.storage.error("Clear failed: \(String(describing: error), privacy: .public)")

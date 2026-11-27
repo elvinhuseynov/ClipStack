@@ -14,6 +14,8 @@ struct ClipboardItemSummary: Sendable, Identifiable, Hashable {
     let lastCopiedAt: Date
     let copyCount: Int
     let isPinned: Bool
+    let pinOrder: Double?
+    let customTitle: String?
     let totalBytes: Int
     let imageWidth: Int?
     let imageHeight: Int?
@@ -37,6 +39,8 @@ extension ClipboardItemSummary {
             lastCopiedAt: item.lastCopiedAt,
             copyCount: item.copyCount,
             isPinned: item.isPinned,
+            pinOrder: item.pinOrder,
+            customTitle: item.customTitle,
             totalBytes: item.totalBytes,
             imageWidth: item.imageWidth,
             imageHeight: item.imageHeight,
@@ -49,8 +53,9 @@ extension ClipboardItemSummary {
         )
     }
 
-    /// A short single-line title suitable for menus.
+    /// A short single-line title suitable for menus: the custom title if set, else derived from content.
     var menuTitle: String {
+        if let customTitle, !customTitle.isEmpty { return customTitle }
         switch kind {
         case .image:
             if let imageWidth, let imageHeight { return "Image — \(imageWidth) × \(imageHeight)" }
@@ -64,4 +69,6 @@ extension ClipboardItemSummary {
             return trimmed.count > 60 ? String(trimmed.prefix(60)) + "…" : trimmed
         }
     }
+
+    var hasCustomTitle: Bool { !(customTitle ?? "").isEmpty }
 }

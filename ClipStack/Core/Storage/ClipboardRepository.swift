@@ -102,10 +102,58 @@ actor ClipboardRepository {
         return inserted
     }
 
+    /// Pins or unpins an item. Newly pinned items go to the end of the pinned order, so the
+    /// positions (and ⌘1–⌘9 shortcuts) of existing pins do not change.
     func setPinned(_ pinned: Bool, id: UUID) throws {
         guard let item = try item(withID: id) else { throw RepositoryError.itemNotFound }
+        if pinned, !item.isPinned {
+            item.pinOrder = (try maxPinOrder() ?? 0) + 1
+        } else if !pinned {
+            item.pinOrder = nil
+        }
         item.isPinned = pinned
         try context.save()
+    }
+
+    /// Sets or clears (`nil` / blank) an item's custom title.
+    func setTitle(_ title: String?, id: UUID) throws {
+        guard let item = try item(withID: id) else { throw RepositoryError.itemNotFound }
+        let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        item.customTitle = trimmed.isEmpty ? nil : String(trimmed.prefix(200))
+        item.titleSearchText = item.customTitle?.lowercased() ?? ""
+        try context.save()
+    }
+
+    /// Moves a pinned item by `offset` positions within the pinned order (clamped).
+    func movePinned(id: UUID, by offset: Int) throws {
+        let pinned = try pinnedItemsInOrder()
+        guard let index = pinned.firstIndex(where: { $0.id == id }) else { return }
+        try movePinned(id: id, toIndex: index + offset)
+    }
+
+    /// Moves a pinned item to `index` within the pinned order (clamped) and renumbers all pins.
+    func movePinned(id: UUID, toIndex index: Int) throws {
+        var pinned = try pinnedItemsInOrder()
+        guard let from = pinned.firstIndex(where: { $0.id == id }) else { return }
+        let item = pinned.remove(at: from)
+        pinned.insert(item, at: min(max(index, 0), pinned.count))
+        for (position, pinnedItem) in pinned.enumerated() {
+            pinnedItem.pinOrder = Double(position + 1)
+        }
+        try context.save()
+    }
+
+    /// Gives every pinned item a pin order (items pinned before Schema V2 have none),
+    /// keeping existing order and appending the rest by most recent use.
+    @discardableResult
+    func normalizePinOrder() throws -> Int {
+        let pinned = try pinnedItemsInOrder()
+        guard pinned.contains(where: { $0.pinOrder == nil }) else { return 0 }
+        for (position, item) in pinned.enumerated() {
+            item.pinOrder = Double(position + 1)
+        }
+        try context.save()
+        return pinned.count
     }
 
     /// Marks an item as just used (e.g. copied back from history) without changing its content.
@@ -171,6 +219,44 @@ actor ClipboardRepository {
         try context.fetchCount(FetchDescriptor<ClipboardItem>())
     }
 
+    /// Items matching `query`: pinned items in pin order, everything else most recent first.
+    func items(matching query: HistoryQuery, offset: Int = 0, limit: Int) throws -> [ClipboardItemSummary] {
+        var descriptor = FetchDescriptor<ClipboardItem>(predicate: Self.predicate(for: query), sortBy: Self.sort(for: query))
+        descriptor.fetchOffset = max(offset, 0)
+        descriptor.fetchLimit = limit
+        return try context.fetch(descriptor).map(ClipboardItemSummary.init)
+    }
+
+    func count(matching query: HistoryQuery) throws -> Int {
+        try context.fetchCount(FetchDescriptor<ClipboardItem>(predicate: Self.predicate(for: query)))
+    }
+
+    func pinnedSummaries(limit: Int = 100) throws -> [ClipboardItemSummary] {
+        try items(matching: .pinned, limit: limit)
+    }
+
+    static func predicate(for query: HistoryQuery) -> Predicate<ClipboardItem> {
+        let kinds = query.filter.kindRawValues
+        let anyKind = kinds.isEmpty
+        let firstKind = kinds.first ?? ""
+        let secondKind = kinds.count > 1 ? kinds[1] : firstKind
+        let pinnedOnly = query.filter == .pinned
+        let term = query.normalizedSearch
+        let noTerm = term.isEmpty
+        return #Predicate<ClipboardItem> { item in
+            (anyKind || item.kindRaw == firstKind || item.kindRaw == secondKind)
+                && (!pinnedOnly || item.isPinned)
+                && (noTerm || item.searchText.contains(term) || item.titleSearchText.contains(term))
+        }
+    }
+
+    static func sort(for query: HistoryQuery) -> [SortDescriptor<ClipboardItem>] {
+        if query.filter == .pinned {
+            return [SortDescriptor(\.pinOrder), SortDescriptor(\.lastCopiedAt, order: .reverse)]
+        }
+        return [SortDescriptor(\.lastCopiedAt, order: .reverse)]
+    }
+
     /// Most recently copied first.
     func summaries(limit: Int? = nil) throws -> [ClipboardItemSummary] {
         var descriptor = FetchDescriptor<ClipboardItem>(sortBy: [SortDescriptor(\.lastCopiedAt, order: .reverse)])
@@ -222,6 +308,22 @@ actor ClipboardRepository {
         var descriptor = FetchDescriptor<ClipboardItem>(predicate: #Predicate { $0.id == id })
         descriptor.fetchLimit = 1
         return try context.fetch(descriptor).first
+    }
+
+    private func pinnedItemsInOrder() throws -> [ClipboardItem] {
+        let pinned = try context.fetch(FetchDescriptor<ClipboardItem>(predicate: #Predicate { $0.isPinned }))
+        return pinned.sorted { lhs, rhs in
+            switch (lhs.pinOrder, rhs.pinOrder) {
+            case (let left?, let right?): return left == right ? lhs.lastCopiedAt > rhs.lastCopiedAt : left < right
+            case (.some, nil): return true
+            case (nil, .some): return false
+            case (nil, nil): return lhs.lastCopiedAt > rhs.lastCopiedAt
+            }
+        }
+    }
+
+    private func maxPinOrder() throws -> Double? {
+        try pinnedItemsInOrder().compactMap(\.pinOrder).max()
     }
 
     private func item(withHash hash: String) throws -> ClipboardItem? {

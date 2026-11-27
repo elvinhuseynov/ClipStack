@@ -1,0 +1,140 @@
+#if DEBUG
+    import AppKit
+    import CoreGraphics
+    import ImageIO
+    import UniformTypeIdentifiers
+
+    /// DEBUG-only demo mode for previews and screenshots: launch with `--demo`.
+    ///
+    /// Uses an in-memory store with sample items and a separate, volatile settings domain.
+    /// The real clipboard is never monitored and real history is never opened.
+    ///
+    /// Other arguments: `--show-panel`, `--panel-filter=<all|pinned|text|code|link|image|file>`,
+    /// `--appearance=<light|dark>`.
+    enum DemoMode {
+        static var isRequested: Bool { CommandLine.arguments.contains("--demo") }
+
+        static func argument(_ name: String) -> String? {
+            let prefix = "--\(name)="
+            return CommandLine.arguments.first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+        }
+
+        @MainActor
+        static func makeEnvironment() -> AppEnvironment {
+            let suite = Brand.bundleIdentifier + ".demo"
+            let defaults = UserDefaults(suiteName: suite) ?? .standard
+            defaults.removePersistentDomain(forName: suite)
+            let settings = SettingsStore(defaults: defaults)
+            if let appearance = argument("appearance").flatMap(AppearancePreference.init(rawValue:)) {
+                settings.appearance = appearance
+            }
+            do {
+                let temporary = FileManager.default.temporaryDirectory.appending(path: "ClipStackDemo-\(UUID().uuidString)")
+                let repository = ClipboardRepository(
+                    container: try ModelContainerFactory.makeInMemoryContainer(),
+                    blobs: try BlobStore(directory: temporary.appending(path: "Blobs")),
+                    thumbnails: try BlobStore(directory: temporary.appending(path: "Thumbnails")),
+                    storeURL: nil)
+                return AppEnvironment(settings: settings, repository: repository, storeStatus: .inMemory, isDemo: true)
+            } catch {
+                fatalError("Demo storage failed: \(error)")
+            }
+        }
+
+        static func seed(_ repository: ClipboardRepository) async {
+            let now = Date()
+            let processor = CaptureProcessor()
+            var policy = CapturePolicy.default
+            policy.detectSensitiveContent = false
+
+            func record(
+                _ items: [[PasteboardRepresentation]], _ minutesAgo: Double, _ bundleID: String, _ name: String
+            )
+                -> CaptureRecord?
+            {
+                let snapshot = PasteboardSnapshot(
+                    changeCount: 0, items: items, source: SourceApplication(bundleID: bundleID, name: name),
+                    capturedAt: now.addingTimeInterval(-minutesAgo * 60))
+                if case .record(let record) = processor.process(snapshot, policy: policy) { return record }
+                return nil
+            }
+            func text(_ string: String) -> [[PasteboardRepresentation]] {
+                [[PasteboardRepresentation(type: PasteboardTypes.plainText, data: Data(string.utf8))]]
+            }
+            func files(_ paths: [String]) -> [[PasteboardRepresentation]] {
+                paths.map {
+                    [PasteboardRepresentation(type: PasteboardTypes.fileURL, data: URL(fileURLWithPath: $0).dataRepresentation)]
+                }
+            }
+
+            let samples: [CaptureRecord?] = [
+                record(text("ssh deploy@staging.example.com -p 2222"), 400, "com.apple.Terminal", "Terminal"),
+                record(text("221B Baker Street\nLondon NW1 6XE\nUnited Kingdom"), 380, "com.apple.Notes", "Notes"),
+                record(
+                    text(
+                        "Thanks for reaching out! I'm out of the office until Monday and will reply as soon as I'm back."),
+                    360, "com.apple.mail", "Mail"),
+                record(
+                    files(["/Users/demo/Documents/Quarterly Report.pdf", "/Users/demo/Documents/Budget.numbers"]), 90,
+                    "com.apple.finder", "Finder"),
+                record(
+                    [[PasteboardRepresentation(type: PasteboardTypes.png, data: sampleImage())]], 45, "com.apple.Preview",
+                    "Preview"),
+                record(
+                    text(
+                        """
+                        struct ContentView: View {
+                            @State private var count = 0
+
+                            var body: some View {
+                                Button("Tapped \\(count) times") { count += 1 }
+                            }
+                        }
+                        """), 30, "com.apple.dt.Xcode", "Xcode"),
+                record(text("https://developer.apple.com/documentation/appkit/nspanel"), 12, "com.apple.Safari", "Safari"),
+                record(
+                    text(#"{"id": 42, "name": "ClipStack", "tags": ["clipboard", "macOS"], "active": true}"#), 6,
+                    "com.microsoft.VSCode", "Code"),
+                record(
+                    text("The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs."), 2,
+                    "com.apple.TextEdit", "TextEdit"),
+            ]
+            var ids: [UUID] = []
+            for sample in samples.compactMap({ $0 }) {
+                if let result = try? await repository.upsert(sample, duplicateHandling: .moveToTop) { ids.append(result.id) }
+            }
+            // Pin three items, two with custom titles.
+            let pins: [(Int, String?)] = [(0, "SSH to staging"), (1, "Home address"), (2, nil)]
+            for (index, title) in pins where ids.indices.contains(index) {
+                try? await repository.setPinned(true, id: ids[index])
+                if let title { try? await repository.setTitle(title, id: ids[index]) }
+            }
+        }
+
+        private static func sampleImage(width: Int = 1_600, height: Int = 1_000) -> Data {
+            let space = CGColorSpaceCreateDeviceRGB()
+            guard
+                let context = CGContext(
+                    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+                let gradient = CGGradient(
+                    colorsSpace: space,
+                    colors: [
+                        CGColor(red: 0.29, green: 0.48, blue: 0.96, alpha: 1),
+                        CGColor(red: 0.62, green: 0.35, blue: 0.93, alpha: 1),
+                    ] as CFArray, locations: [0, 1])
+            else { return Data() }
+            context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: width, y: height), options: [])
+            context.setFillColor(CGColor(gray: 1, alpha: 0.85))
+            context.fillEllipse(in: CGRect(x: width / 2 - 160, y: height / 2 - 160, width: 320, height: 320))
+            guard let image = context.makeImage() else { return Data() }
+            let output = NSMutableData()
+            guard let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil) else {
+                return Data()
+            }
+            CGImageDestinationAddImage(destination, image, nil)
+            CGImageDestinationFinalize(destination)
+            return output as Data
+        }
+    }
+#endif

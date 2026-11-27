@@ -9,6 +9,8 @@ import Observation
 final class SettingsStore {
     enum Change: Sendable {
         case menuBarIcon
+        case appearance
+        case panel
         case monitoring
         case pollingInterval
         case capture
@@ -20,7 +22,8 @@ final class SettingsStore {
         static let maxItems = 2_000
         static let maxStorageMB = 512
         static let retention = RetentionPeriod.month
-        static let preservePinned = true
+        static let panelPosition = PanelPosition.bottom
+        static let appearance = AppearancePreference.system
         static let duplicateHandling = DuplicateHandling.moveToTop
         static let sensitiveDetection = true
         static let pollingInterval: TimeInterval = 0.5
@@ -37,7 +40,8 @@ final class SettingsStore {
         static let maxItems = prefix + "maxItems"
         static let maxStorageMB = prefix + "maxStorageMB"
         static let retention = prefix + "retention"
-        static let preservePinned = prefix + "preservePinned"
+        static let panelPosition = prefix + "panelPosition"
+        static let appearance = prefix + "appearance"
         static let duplicateHandling = prefix + "duplicateHandling"
         static let excludedApplications = prefix + "excludedApplications"
         static let sensitiveDetection = prefix + "sensitiveDetection"
@@ -45,7 +49,7 @@ final class SettingsStore {
         static let pollingInterval = prefix + "pollingInterval"
 
         static let all = [
-            showMenuBarIcon, maxItems, maxStorageMB, retention, preservePinned, duplicateHandling,
+            showMenuBarIcon, maxItems, maxStorageMB, retention, duplicateHandling, panelPosition, appearance,
             excludedApplications, sensitiveDetection, isMonitoringPaused, pollingInterval,
         ]
     }
@@ -66,8 +70,11 @@ final class SettingsStore {
     var retention: RetentionPeriod {
         didSet { store(retention.rawValue, Key.retention, .retention) }
     }
-    var preservePinned: Bool {
-        didSet { store(preservePinned, Key.preservePinned, .retention) }
+    var panelPosition: PanelPosition {
+        didSet { store(panelPosition.rawValue, Key.panelPosition, .panel) }
+    }
+    var appearance: AppearancePreference {
+        didSet { store(appearance.rawValue, Key.appearance, .appearance) }
     }
     var duplicateHandling: DuplicateHandling {
         didSet { store(duplicateHandling.rawValue, Key.duplicateHandling, .capture) }
@@ -95,7 +102,10 @@ final class SettingsStore {
         maxItems = Self.positive(defaults.object(forKey: Key.maxItems) as? Int) ?? Defaults.maxItems
         maxStorageMB = Self.positive(defaults.object(forKey: Key.maxStorageMB) as? Int) ?? Defaults.maxStorageMB
         retention = (defaults.string(forKey: Key.retention)).flatMap(RetentionPeriod.init(rawValue:)) ?? Defaults.retention
-        preservePinned = defaults.object(forKey: Key.preservePinned) as? Bool ?? Defaults.preservePinned
+        panelPosition =
+            (defaults.string(forKey: Key.panelPosition)).flatMap(PanelPosition.init(rawValue:)) ?? Defaults.panelPosition
+        appearance =
+            (defaults.string(forKey: Key.appearance)).flatMap(AppearancePreference.init(rawValue:)) ?? Defaults.appearance
         duplicateHandling =
             (defaults.string(forKey: Key.duplicateHandling)).flatMap(DuplicateHandling.init(rawValue:))
             ?? Defaults.duplicateHandling
@@ -126,8 +136,7 @@ final class SettingsStore {
         RetentionPolicy(
             maxItems: maxItems,
             maxAge: retention.maxAge,
-            maxBytes: maxStorageMB * 1024 * 1024,
-            preservePinned: preservePinned
+            maxBytes: maxStorageMB * 1024 * 1024
         )
     }
 
@@ -156,7 +165,8 @@ final class SettingsStore {
         maxItems = Defaults.maxItems
         maxStorageMB = Defaults.maxStorageMB
         retention = Defaults.retention
-        preservePinned = Defaults.preservePinned
+        panelPosition = Defaults.panelPosition
+        appearance = Defaults.appearance
         duplicateHandling = Defaults.duplicateHandling
         excludedApplications = DefaultExclusions.applications
         sensitiveDetectionEnabled = Defaults.sensitiveDetection

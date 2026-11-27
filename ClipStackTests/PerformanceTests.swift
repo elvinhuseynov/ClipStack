@@ -38,6 +38,23 @@ final class PerformanceTests: XCTestCase {
         XCTAssertEqual(recent.count, HistoryStore.recentLimit)
 
         start = ContinuousClock.now
+        let firstPage = try await repository.items(matching: HistoryQuery(), limit: PanelViewModel.pageSize)
+        let firstPageMs = elapsedMilliseconds(start)
+        XCTAssertEqual(firstPage.count, PanelViewModel.pageSize)
+
+        start = ContinuousClock.now
+        let searchPage = try await repository.items(matching: HistoryQuery(search: "number 512"), limit: PanelViewModel.pageSize)
+        let searchCount = try await repository.count(matching: HistoryQuery(search: "number 512"))
+        let searchMs = elapsedMilliseconds(start)
+        XCTAssertEqual(searchCount, 11)  // 512 and 5120–5129
+        XCTAssertEqual(searchPage.count, 11)
+
+        start = ContinuousClock.now
+        _ = try await repository.items(matching: HistoryQuery(search: "lorem"), limit: PanelViewModel.pageSize)
+        _ = try await repository.count(matching: HistoryQuery(search: "lorem"))
+        let broadSearchMs = elapsedMilliseconds(start)
+
+        start = ContinuousClock.now
         try await repository.upsert(Fixtures.textRecord("one more"), duplicateHandling: .moveToTop)
         let singleUpsertMs = elapsedMilliseconds(start)
 
@@ -47,7 +64,7 @@ final class PerformanceTests: XCTestCase {
 
         start = ContinuousClock.now
         let removed = try await repository.enforceRetention(
-            RetentionPolicy(maxItems: 9_000, maxAge: nil, maxBytes: .max, preservePinned: true))
+            RetentionPolicy(maxItems: 9_000, maxAge: nil, maxBytes: .max))
         let retentionMs = elapsedMilliseconds(start)
         XCTAssertEqual(removed, 1_001)
 
@@ -56,6 +73,13 @@ final class PerformanceTests: XCTestCase {
                 format:
                     "PERF 10k: batch insert %.0f ms, fetch all %.0f ms, fetch recent %.1f ms, upsert new %.1f ms, upsert duplicate %.1f ms, retention (1,001 deletions) %.0f ms",
                 insertMs, fetchAllMs, fetchRecentMs, singleUpsertMs, duplicateUpsertMs, retentionMs))
+        print(
+            String(
+                format: "PERF 10k panel: first page (100) %.1f ms, narrow search+count %.1f ms, broad search+count %.1f ms",
+                firstPageMs, searchMs, broadSearchMs))
+        XCTAssertLessThan(firstPageMs, 150)
+        XCTAssertLessThan(searchMs, 150)
+        XCTAssertLessThan(broadSearchMs, 300)
 
         XCTAssertLessThan(fetchRecentMs, 250)
         XCTAssertLessThan(singleUpsertMs, 500)

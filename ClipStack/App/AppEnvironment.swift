@@ -17,14 +17,21 @@ final class AppEnvironment {
     @ObservationIgnored private let pasteboard: SystemPasteboard
     @ObservationIgnored private let coordinator: CaptureCoordinator
     @ObservationIgnored private let retention: RetentionService
+    @ObservationIgnored let panelModel: PanelViewModel
+    @ObservationIgnored let panel: PanelController
     @ObservationIgnored private lazy var settingsWindow = SettingsWindowController(environment: self)
+    /// Demo mode (DEBUG): sample data in memory; the clipboard is never monitored.
+    @ObservationIgnored let isDemo: Bool
 
     /// True when the process is hosting unit tests; services are not started then.
     static var isRunningTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil || NSClassFromString("XCTestCase") != nil
     }
 
-    init(settings: SettingsStore, repository: ClipboardRepository, storeStatus: ModelContainerFactory.StoreStatus) {
+    init(
+        settings: SettingsStore, repository: ClipboardRepository, storeStatus: ModelContainerFactory.StoreStatus,
+        isDemo: Bool = false
+    ) {
         let pasteboard = SystemPasteboard()
         let diagnostics = DiagnosticsCenter()
         diagnostics.storeStatus = storeStatus
@@ -49,6 +56,10 @@ final class AppEnvironment {
         self.coordinator = coordinator
         self.retention = retention
         self.accessStatus = pasteboard.accessStatus
+        self.isDemo = isDemo
+        let panelModel = PanelViewModel(repository: repository)
+        self.panelModel = panelModel
+        self.panel = PanelController(model: panelModel, settings: settings)
 
         wire()
     }
@@ -99,8 +110,22 @@ final class AppEnvironment {
             refreshAccessStatus()
             if case .stored = result {
                 history.scheduleRefresh()
+                panelModel.historyDidChange(isVisible: panel.isVisible)
                 retention.scheduleSoon()
             }
+        }
+        panelModel.onPaste = { [weak self] item, mode in
+            self?.paste(item, mode: mode)
+        }
+        panelModel.onOpenSettings = { [weak self] in
+            self?.panel.hide()
+            self?.showSettings()
+        }
+        panelModel.onHistoryChanged = { [weak self] in
+            self?.history.scheduleRefresh()
+        }
+        panel.onShown = { [weak self] duration in
+            self?.diagnostics.recordPanelOpen(duration)
         }
         settings.onChange = { [weak self] change in
             guard let self else { return }
@@ -109,7 +134,9 @@ final class AppEnvironment {
                 if monitor.isRunning { monitor.start(interval: settings.pollingInterval) }
             case .retention:
                 retention.scheduleSoon()
-            case .monitoring, .capture, .menuBarIcon:
+            case .appearance:
+                applyAppearance()
+            case .monitoring, .capture, .menuBarIcon, .panel:
                 break
             }
         }
@@ -118,9 +145,19 @@ final class AppEnvironment {
     // MARK: Lifecycle
 
     func start() {
-        monitor.start(interval: settings.pollingInterval)
-        retention.start()
+        applyAppearance()
+        if !isDemo {
+            monitor.start(interval: settings.pollingInterval)
+            retention.start()
+        }
+        panel.prepare()
         Task {
+            do {
+                let normalized = try await repository.normalizePinOrder()
+                if normalized > 0 { Log.storage.info("Assigned pin order to \(normalized, privacy: .public) items") }
+            } catch {
+                Log.storage.error("Pin order normalisation failed: \(String(describing: error), privacy: .public)")
+            }
             do {
                 let removed = try await repository.sweepOrphanedFiles()
                 if removed > 0 { Log.storage.info("Removed \(removed, privacy: .public) orphaned files") }
@@ -136,6 +173,31 @@ final class AppEnvironment {
     func stop() {
         monitor.stop()
         retention.stop()
+    }
+
+    // MARK: Panel
+
+    func togglePanel() {
+        panel.toggle()
+    }
+
+    func showPanel() {
+        panel.show()
+    }
+
+    /// Milestone 2: selecting an item copies it to the clipboard and closes the panel.
+    /// Milestone 3 replaces this with automatic pasting into the previous application.
+    func paste(_ item: ClipboardItemSummary, mode: PasteMode) {
+        panel.hide()
+        Task { await history.copyToClipboard(item.id, plainTextOnly: mode == .plainText) }
+    }
+
+    private func applyAppearance() {
+        switch settings.appearance {
+        case .system: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
     }
 
     // MARK: Actions
@@ -158,9 +220,7 @@ final class AppEnvironment {
         let alert = NSAlert()
         alert.messageText = "Clear clipboard history?"
         alert.informativeText =
-            settings.preservePinned
-            ? "All items except pinned items will be permanently deleted from this Mac."
-            : "All items, including pinned items, will be permanently deleted from this Mac."
+            "All items will be permanently deleted from this Mac. Pinned items are kept; unpin them first to delete them."
         alert.alertStyle = .warning
         let clear = alert.addButton(withTitle: "Clear History")
         clear.hasDestructiveAction = true
@@ -168,7 +228,7 @@ final class AppEnvironment {
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         Task {
-            await history.clearHistory(keepPinned: settings.preservePinned)
+            await history.clearHistory()
             await refreshStorageUsage()
         }
     }

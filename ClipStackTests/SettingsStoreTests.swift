@@ -16,7 +16,8 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(settings.showMenuBarIcon)
         XCTAssertEqual(settings.maxItems, 2_000)
         XCTAssertEqual(settings.retention, .month)
-        XCTAssertTrue(settings.preservePinned)
+        XCTAssertEqual(settings.panelPosition, .bottom)
+        XCTAssertEqual(settings.appearance, .system)
         XCTAssertTrue(settings.sensitiveDetectionEnabled)
         XCTAssertFalse(settings.isMonitoringPaused)
         XCTAssertEqual(settings.pollingInterval, 0.5)
@@ -33,6 +34,8 @@ final class SettingsStoreTests: XCTestCase {
         settings.duplicateHandling = .keepOriginalPosition
         settings.pollingInterval = 1.0
         settings.sensitiveDetectionEnabled = false
+        settings.panelPosition = .top
+        settings.appearance = .dark
         settings.addExcludedApplication(ExcludedApplication(bundleID: "com.example.app", name: "Example"))
 
         let reloaded = SettingsStore(defaults: defaults)
@@ -42,6 +45,8 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.duplicateHandling, .keepOriginalPosition)
         XCTAssertEqual(reloaded.pollingInterval, 1.0)
         XCTAssertFalse(reloaded.sensitiveDetectionEnabled)
+        XCTAssertEqual(reloaded.panelPosition, .top)
+        XCTAssertEqual(reloaded.appearance, .dark)
         XCTAssertTrue(reloaded.excludedApplications.contains { $0.bundleID == "com.example.app" })
     }
 

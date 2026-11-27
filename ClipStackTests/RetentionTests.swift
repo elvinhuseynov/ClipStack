@@ -12,12 +12,12 @@ final class RetentionTests: XCTestCase {
     }
 
     private func policy(
-        maxItems: Int = 100, maxAgeDays: Double? = nil, maxBytes: Int = .max, preservePinned: Bool = true
+        maxItems: Int = 100, maxAgeDays: Double? = nil, maxBytes: Int = .max
     )
         -> RetentionPolicy
     {
         RetentionPolicy(
-            maxItems: maxItems, maxAge: maxAgeDays.map { $0 * 86_400 }, maxBytes: maxBytes, preservePinned: preservePinned)
+            maxItems: maxItems, maxAge: maxAgeDays.map { $0 * 86_400 }, maxBytes: maxBytes)
     }
 
     func testAgeLimit() {
@@ -51,10 +51,11 @@ final class RetentionTests: XCTestCase {
         XCTAssertTrue(deleted.isEmpty)
     }
 
-    func testPinnedItemsAreRemovedWhenNotPreserved() {
-        let items = [candidate(1, ageDays: 400, pinned: true), candidate(2, ageDays: 1)]
-        let deleted = RetentionPlanner.itemsToDelete(from: items, policy: policy(maxAgeDays: 30, preservePinned: false), now: now)
-        XCTAssertEqual(deleted, [items[0].id])
+    func testPinnedItemsArePermanentEvenWhenEveryLimitIsExceeded() {
+        let items = [candidate(1, ageDays: 4_000, bytes: .max / 4, pinned: true), candidate(2, ageDays: 1, bytes: 10)]
+        let deleted = RetentionPlanner.itemsToDelete(
+            from: items, policy: policy(maxItems: 0, maxAgeDays: 1, maxBytes: 0), now: now)
+        XCTAssertEqual(deleted, [items[1].id])
     }
 
     func testZeroMaxItemsRemovesAllUnpinned() {
@@ -80,7 +81,7 @@ final class RetentionTests: XCTestCase {
         }
 
         let removed = try await repository.enforceRetention(
-            RetentionPolicy(maxItems: 3, maxAge: 30 * 86_400, maxBytes: .max, preservePinned: true), now: current)
+            RetentionPolicy(maxItems: 3, maxAge: 30 * 86_400, maxBytes: .max), now: current)
         XCTAssertEqual(removed, 3)  // one expired + two over the count limit
         let remaining = try await repository.summaries().map(\.previewText)
         XCTAssertEqual(remaining, ["recent 0", "recent 1", "recent 2", "pinned"])

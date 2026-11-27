@@ -13,6 +13,8 @@ final class DiagnosticsCenter {
     private(set) var skipCounts: [SkipReason: Int] = [:]
     private(set) var lastCaptureAt: Date?
     private(set) var lastSkipReason: SkipReason?
+    /// Time from the open request until the panel was on screen, for the most recent open.
+    private(set) var lastPanelOpenDuration: Duration?
     var storeStatus: ModelContainerFactory.StoreStatus = .normal
     var storageUsage: ClipboardRepository.StorageUsage?
 
@@ -34,6 +36,15 @@ final class DiagnosticsCenter {
     func recordSkip(_ reason: SkipReason) {
         skipCounts[reason, default: 0] += 1
         lastSkipReason = reason
+    }
+
+    func recordPanelOpen(_ duration: Duration) {
+        lastPanelOpenDuration = duration
+        Log.app.info("Panel opened in \(Self.milliseconds(duration), privacy: .public) ms")
+    }
+
+    static func milliseconds(_ duration: Duration) -> Int {
+        Int(duration.components.seconds * 1_000 + duration.components.attoseconds / 1_000_000_000_000_000)
     }
 
     func recordRetention(removed: Int) {
@@ -60,6 +71,7 @@ final class DiagnosticsCenter {
             "Store: \(storeStatusDescription)",
             "Captured this session: \(capturedCount), duplicates: \(duplicateCount), failed: \(failedCount)",
             "Retention removed this session: \(retentionRemovedCount)",
+            "Last panel open: \(lastPanelOpenDuration.map { "\(Self.milliseconds($0)) ms" } ?? "—")",
         ]
         if let usage = storageUsage {
             lines.append(
@@ -69,7 +81,7 @@ final class DiagnosticsCenter {
         let skips = SkipReason.allCases.compactMap { reason in skipCounts[reason].map { "\(reason.rawValue)=\($0)" } }
         lines.append("Skipped: " + (skips.isEmpty ? "none" : skips.joined(separator: ", ")))
         lines.append(
-            "Settings: maxItems=\(settings.maxItems), maxStorageMB=\(settings.maxStorageMB), retention=\(settings.retention.rawValue), preservePinned=\(settings.preservePinned), sensitiveDetection=\(settings.sensitiveDetectionEnabled), exclusions=\(settings.excludedApplications.count)"
+            "Settings: maxItems=\(settings.maxItems), maxStorageMB=\(settings.maxStorageMB), retention=\(settings.retention.rawValue), sensitiveDetection=\(settings.sensitiveDetectionEnabled), exclusions=\(settings.excludedApplications.count)"
         )
         return lines.joined(separator: "\n")
     }

@@ -10,7 +10,7 @@ enum ModelContainerFactory {
         case inMemory
     }
 
-    static var schema: Schema { Schema(versionedSchema: SchemaV1.self) }
+    static var schema: Schema { Schema(versionedSchema: CurrentSchema.self) }
 
     static func makeInMemoryContainer() throws -> ModelContainer {
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)

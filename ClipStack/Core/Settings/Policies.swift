@@ -72,12 +72,39 @@ struct CapturePolicy: Sendable, Equatable {
 
 /// Settings the retention pass needs, as a Sendable snapshot.
 struct RetentionPolicy: Sendable, Equatable {
-    /// Maximum number of items not protected by `preservePinned`.
+    /// Maximum number of unpinned items.
     var maxItems: Int
-    /// Maximum age of items not protected by `preservePinned`, or `nil`.
+    /// Maximum age of unpinned items, or `nil`.
     var maxAge: TimeInterval?
-    /// Maximum bytes used by items not protected by `preservePinned`.
+    /// Maximum bytes used by unpinned items. Pinned items are permanent and never counted.
     var maxBytes: Int
-    /// When true, pinned items are never removed by retention and do not count against limits.
-    var preservePinned: Bool
+}
+
+/// Where the clipboard panel appears on the active display.
+enum PanelPosition: String, CaseIterable, Codable, Sendable, Identifiable {
+    case bottom, center, top
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .bottom: "Bottom"
+        case .center: "Center"
+        case .top: "Top"
+        }
+    }
+}
+
+enum AppearancePreference: String, CaseIterable, Codable, Sendable, Identifiable {
+    case system, light, dark
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
 }

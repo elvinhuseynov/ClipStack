@@ -112,3 +112,31 @@ The monitor starts from the current `changeCount`. This avoids importing whateve
 | Main-thread pasteboard reads of large data | Reads happen on the main actor because `NSPasteboard` thread safety is not documented. They are bounded by the size limit. Profile in M6. |
 | SwiftData maturity on macOS 14 | Plain actor and DTOs (D9), a versioned schema, and store recovery. |
 | Source attribution is wrong sometimes | Treated as best-effort metadata, and exclusion checks every candidate source. |
+
+## D17. Pinned items are permanent (Milestone 2, user request)
+
+Pinned items never expire, do not count toward the history limits, and survive Clear History. The M1 setting "Never remove pinned items" was removed because pins are now always protected. To delete a pinned item, either unpin it or press ⌘⌫ twice in the panel. A single key press never deletes a pin.
+
+Pins have a manual order (`pinOrder`, ascending):
+- A new pin is appended at the end, so existing ⌘1–⌘9 numbers never shift.
+- Reordering renumbers all pins 1…n.
+
+Pins can have a custom title, which is shown on the card and in the menu and is searchable.
+
+## D18. Schema V2 with a lightweight migration
+
+V2 adds `customTitle`, `titleSearchText` and `pinOrder`. `SchemaV1` stays frozen, and `Models/Schema.swift` points `CurrentSchema` at V2 with a `.lightweight` stage between them. Pins created in V1 have no order, so `normalizePinOrder()` assigns one at launch. A V1→V2 migration test creates a real V1 store and opens it with the current schema.
+
+## D19. Panel window and keyboard handling
+
+- **Window:** a `FloatingPanel` (non-activating, borderless) at level `.statusBar`, with `.canJoinAllSpaces` and `.fullScreenAuxiliary`. It is created once at launch and kept hidden, so opening it is cheap.
+- **Content:** an `NSVisualEffectView` (`.hudWindow`) with a stretchable rounded mask, so the blur and the shadow follow the 22 pt corners.
+- **Keys:** a local `keyDown` monitor is installed only while the panel is visible. It handles navigation and commands; any other key reaches the focused search field, so typing searches immediately. Side effect: ←/→ move between cards, not the text cursor in the search field.
+  - ⌘1–⌘9 match the physical number-row keys, so they work on AZERTY and other layouts and with ⇧.
+  - Letter shortcuts (⌘F, ⌘P, ⌘R) match the typed character, so they follow the keyboard layout.
+- **Rename:** titles are edited inline on the card, not in a popover. A popover is a separate window and would make the panel lose key status and close.
+- **Loading:** results load in pages of 100, plus a count query. Search is debounced by 80 ms and stale loads are cancelled. Over 10,000 items, the first page takes about 12 ms and a search with its count about 20–30 ms.
+
+## D20. Demo mode (DEBUG only)
+
+`--demo` runs with an in-memory store, sample items and a separate volatile settings domain, and never monitors the clipboard. `--show-panel`, `--panel-filter=` and `--appearance=` support screenshots. UI verification therefore never shows or reads the user's real clipboard history. The code is compiled out of Release builds.

@@ -5,7 +5,7 @@ Each milestone stays in scope: features from a later milestone are not started e
 ## Milestone 0: Project foundation ✅
 Environment inspection, Git repository, Xcode project, xcconfig-based branding, menu bar app, settings window, design tokens, documentation, and the build / test / lint / verify / run / package scripts.
 
-## Milestone 1: Clipboard engine ✅ (awaiting review)
+## Milestone 1: Clipboard engine ✅
 - `changeCount` monitoring
 - Capture of text, rich text, HTML, URLs, images (including screenshots) and file URLs, preserving multiple items and representations
 - Classification: text, rich text, code with a language guess, link, image, file
@@ -15,7 +15,9 @@ Environment inspection, Git repository, Xcode project, xcconfig-based branding, 
 - Self-write suppression; restoring items to the clipboard
 - 99 unit tests
 
-## Milestone 2: Premium clipboard interface
+## Milestone 2: Premium clipboard interface ✅
+Also delivered: **permanent pinned items** (titles, ordering, ⌘1–⌘9, menu bar section).
+
 - Floating horizontal panel (non-activating `NSPanel`) near the bottom of the active display, respecting the Dock and menu bar
 - Cards for each kind, using the design system; lazy thumbnails
 - Category filters, live search (with search tests), pinned access, item count, shortcut hints, empty states

@@ -18,10 +18,22 @@ struct GeneralSettingsPane: View {
                     .settingsFootnote()
             }
 
-            Section("Coming in later milestones") {
-                LabeledContent("Global shortcut", value: "⌘⇧V — Milestone 3")
-                LabeledContent("Launch at login", value: "Milestone 3")
-                LabeledContent("Panel position & appearance", value: "Milestone 2")
+            Section("Clipboard panel") {
+                Picker("Position", selection: $settings.panelPosition) {
+                    ForEach(PanelPosition.allCases) { Text($0.displayName).tag($0) }
+                }
+                Picker("Appearance", selection: $settings.appearance) {
+                    ForEach(AppearancePreference.allCases) { Text($0.displayName).tag($0) }
+                }
+                LabeledContent("Open the panel") {
+                    Button("Open Now") { environment.showPanel() }
+                }
+            }
+
+            Section("Coming in Milestone 3") {
+                LabeledContent("Global shortcut", value: "⌘⇧V")
+                LabeledContent("Launch at login", value: "—")
+                LabeledContent("Automatic paste", value: "—")
             }
             .foregroundStyle(.secondary)
 

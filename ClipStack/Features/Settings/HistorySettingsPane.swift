@@ -31,13 +31,12 @@ struct HistorySettingsPane: View {
             }
 
             Section {
-                Toggle("Never remove pinned items", isOn: $settings.preservePinned)
                 Picker("When the same content is copied again", selection: $settings.duplicateHandling) {
                     ForEach(DuplicateHandling.allCases) { Text($0.displayName).tag($0) }
                 }
             } footer: {
                 Text(
-                    "Pinned items do not count toward the limits above while they are protected. Duplicates are always merged into one item."
+                    "Pinned items are permanent: they never expire, do not count toward these limits and are kept when history is cleared. Duplicates are always merged into one item."
                 )
                 .settingsFootnote()
             }

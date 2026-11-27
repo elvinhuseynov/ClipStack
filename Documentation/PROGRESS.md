@@ -1,5 +1,50 @@
 # Progress
 
+## 2026-11-27: Milestone 2, clipboard panel and permanent pins
+
+### Done
+- **Floating panel** (non-activating `NSPanel`):
+  - Placed on the display under the mouse pointer, at the bottom, center or top, inside the visible area so it avoids the Dock and menu bar.
+  - Blur material with rounded corners; fades in, or appears instantly when Reduce Motion is on.
+- **Cards for each kind:**
+  - text, code (with a language label), link (host + URL, no network), image (lazily loaded thumbnail and its dimensions), file (type icon, name, "+N more")
+  - every card shows the source app, a pin badge and a relative time
+- **Search and filters:**
+  - Live search over content and titles (debounced), loaded in pages of 100.
+  - Filters: All, Pinned, Text, Code, Links, Images, Files.
+  - Empty states for no history, no matches and no pins.
+- **Footer:** item count and shortcut hints.
+- **Keyboard:** ←/→, ⏎, ⇧⌘⏎, ⎋, ⌘F, ⌘P, ⌘R, ⌘⌫, ⌥←/→, ⌘1–⌘9, ⇥/⇧⇥, ⌘,. Mouse: click selects, double-click pastes, context menu.
+- **Permanent pinned items (your request):**
+  - never expire and survive Clear History
+  - manual order (⌥←/→, context menu, drag)
+  - custom titles (⌘R), searchable
+  - ⌘1–⌘9 quick paste with number badges
+  - a Pinned section in the menu bar menu
+  - deleting a pin needs ⌘⌫ twice
+- **Settings › General:** panel position and appearance (System / Light / Dark).
+- **Schema V2** with a lightweight migration and a migration test.
+- **Demo mode** (DEBUG) for screenshots that never show real clipboard data.
+
+### Verification
+- `Scripts/verify.sh` passed: lint, warning-free Debug and Release builds, **124/124 tests**.
+- Visual check in demo mode: screenshots of the All tab in dark mode and the Pinned tab in light mode, with every card layout rendering correctly.
+
+### Measurements (10,000 items)
+
+| Query | Time |
+|---|---|
+| First page of 100 | 9–13 ms |
+| Narrow search + count | 16–19 ms |
+| Broad search + count | 17–28 ms |
+
+### Known limitations
+- In M2, selecting an item copies it and closes the panel. Automatic pasting arrives in M3.
+- The panel opens from the menu bar ("Open Clipboard Panel") or Settings. The global shortcut arrives in M3.
+- ←/→ always navigate cards, so the search field's text cursor cannot be moved with the arrow keys.
+- Drag-to-reorder uses SwiftUI drag and drop. It works inside the Pinned tab; dragging a card out of the panel drops its internal ID as text.
+
+
 ## 2026-11-27: Milestones 0 and 1
 
 ### Done

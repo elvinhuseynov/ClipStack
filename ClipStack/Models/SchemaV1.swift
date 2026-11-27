@@ -1,10 +1,7 @@
 import Foundation
 import SwiftData
 
-/// Version 1 of the persistent schema.
-///
-/// Every persisted model lives inside a `VersionedSchema` from day one, so future
-/// changes can be expressed as migration stages in `ClipStackMigrationPlan`.
+/// Version 1 of the persistent schema (Milestone 1). Frozen: never edit, only add new versions.
 enum SchemaV1: VersionedSchema {
     static var versionIdentifier: Schema.Version { Schema.Version(1, 0, 0) }
 
@@ -82,12 +79,4 @@ enum SchemaV1: VersionedSchema {
             self.blobKey = blobKey
         }
     }
-}
-
-typealias ClipboardItem = SchemaV1.ClipboardItem
-typealias ClipboardRepresentation = SchemaV1.ClipboardRepresentation
-
-enum ClipStackMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self] }
-    static var stages: [MigrationStage] { [] }
 }
