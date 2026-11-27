@@ -1,0 +1,176 @@
+import Foundation
+import Observation
+
+/// User preferences, persisted in `UserDefaults`.
+///
+/// Defaults are chosen so that nothing needs configuring before first use.
+@MainActor
+@Observable
+final class SettingsStore {
+    enum Change: Sendable {
+        case menuBarIcon
+        case monitoring
+        case pollingInterval
+        case capture
+        case retention
+    }
+
+    enum Defaults {
+        static let showMenuBarIcon = true
+        static let maxItems = 2_000
+        static let maxStorageMB = 512
+        static let retention = RetentionPeriod.month
+        static let preservePinned = true
+        static let duplicateHandling = DuplicateHandling.moveToTop
+        static let sensitiveDetection = true
+        static let pollingInterval: TimeInterval = 0.5
+        static let maxCaptureMB = 50
+    }
+
+    static let maxItemsOptions = [100, 500, 1_000, 2_000, 5_000, 10_000]
+    static let maxStorageOptionsMB = [128, 256, 512, 1_024, 2_048, 5_120]
+    static let pollingIntervalOptions: [TimeInterval] = [0.25, 0.5, 1.0, 2.0]
+
+    private enum Key {
+        static let prefix = "settings."
+        static let showMenuBarIcon = prefix + "showMenuBarIcon"
+        static let maxItems = prefix + "maxItems"
+        static let maxStorageMB = prefix + "maxStorageMB"
+        static let retention = prefix + "retention"
+        static let preservePinned = prefix + "preservePinned"
+        static let duplicateHandling = prefix + "duplicateHandling"
+        static let excludedApplications = prefix + "excludedApplications"
+        static let sensitiveDetection = prefix + "sensitiveDetection"
+        static let isMonitoringPaused = prefix + "isMonitoringPaused"
+        static let pollingInterval = prefix + "pollingInterval"
+
+        static let all = [
+            showMenuBarIcon, maxItems, maxStorageMB, retention, preservePinned, duplicateHandling,
+            excludedApplications, sensitiveDetection, isMonitoringPaused, pollingInterval,
+        ]
+    }
+
+    @ObservationIgnored private let defaults: UserDefaults
+    /// Called after a setting changes. Used by the composition root to reconfigure services.
+    @ObservationIgnored var onChange: ((Change) -> Void)?
+
+    var showMenuBarIcon: Bool {
+        didSet { store(showMenuBarIcon, Key.showMenuBarIcon, .menuBarIcon) }
+    }
+    var maxItems: Int {
+        didSet { store(maxItems, Key.maxItems, .retention) }
+    }
+    var maxStorageMB: Int {
+        didSet { store(maxStorageMB, Key.maxStorageMB, .retention) }
+    }
+    var retention: RetentionPeriod {
+        didSet { store(retention.rawValue, Key.retention, .retention) }
+    }
+    var preservePinned: Bool {
+        didSet { store(preservePinned, Key.preservePinned, .retention) }
+    }
+    var duplicateHandling: DuplicateHandling {
+        didSet { store(duplicateHandling.rawValue, Key.duplicateHandling, .capture) }
+    }
+    var excludedApplications: [ExcludedApplication] {
+        didSet {
+            let data = try? JSONEncoder().encode(excludedApplications)
+            store(data, Key.excludedApplications, .capture)
+        }
+    }
+    var sensitiveDetectionEnabled: Bool {
+        didSet { store(sensitiveDetectionEnabled, Key.sensitiveDetection, .capture) }
+    }
+    /// Persisted deliberately: if the user paused capture, a restart must not silently resume it.
+    var isMonitoringPaused: Bool {
+        didSet { store(isMonitoringPaused, Key.isMonitoringPaused, .monitoring) }
+    }
+    var pollingInterval: TimeInterval {
+        didSet { store(pollingInterval, Key.pollingInterval, .pollingInterval) }
+    }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        showMenuBarIcon = defaults.object(forKey: Key.showMenuBarIcon) as? Bool ?? Defaults.showMenuBarIcon
+        maxItems = Self.positive(defaults.object(forKey: Key.maxItems) as? Int) ?? Defaults.maxItems
+        maxStorageMB = Self.positive(defaults.object(forKey: Key.maxStorageMB) as? Int) ?? Defaults.maxStorageMB
+        retention = (defaults.string(forKey: Key.retention)).flatMap(RetentionPeriod.init(rawValue:)) ?? Defaults.retention
+        preservePinned = defaults.object(forKey: Key.preservePinned) as? Bool ?? Defaults.preservePinned
+        duplicateHandling =
+            (defaults.string(forKey: Key.duplicateHandling)).flatMap(DuplicateHandling.init(rawValue:))
+            ?? Defaults.duplicateHandling
+        if let data = defaults.data(forKey: Key.excludedApplications),
+            let decoded = try? JSONDecoder().decode([ExcludedApplication].self, from: data)
+        {
+            excludedApplications = decoded
+        } else {
+            excludedApplications = DefaultExclusions.applications
+        }
+        sensitiveDetectionEnabled = defaults.object(forKey: Key.sensitiveDetection) as? Bool ?? Defaults.sensitiveDetection
+        isMonitoringPaused = defaults.object(forKey: Key.isMonitoringPaused) as? Bool ?? false
+        let interval = defaults.object(forKey: Key.pollingInterval) as? Double ?? Defaults.pollingInterval
+        pollingInterval = min(max(interval, 0.1), 5.0)
+    }
+
+    var capturePolicy: CapturePolicy {
+        CapturePolicy(
+            isPaused: isMonitoringPaused,
+            excludedBundleIDs: Set(excludedApplications.map(\.bundleID)),
+            detectSensitiveContent: sensitiveDetectionEnabled,
+            maxCaptureBytes: Defaults.maxCaptureMB * 1024 * 1024,
+            duplicateHandling: duplicateHandling
+        )
+    }
+
+    var retentionPolicy: RetentionPolicy {
+        RetentionPolicy(
+            maxItems: maxItems,
+            maxAge: retention.maxAge,
+            maxBytes: maxStorageMB * 1024 * 1024,
+            preservePinned: preservePinned
+        )
+    }
+
+    func addExcludedApplication(_ application: ExcludedApplication) {
+        guard !excludedApplications.contains(where: { $0.bundleID == application.bundleID }) else { return }
+        excludedApplications.append(application)
+        excludedApplications.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func removeExcludedApplications(withIDs ids: Set<String>) {
+        excludedApplications.removeAll { ids.contains($0.bundleID) }
+    }
+
+    func restoreDefaultExclusions() {
+        var merged = excludedApplications
+        for application in DefaultExclusions.applications where !merged.contains(where: { $0.bundleID == application.bundleID }) {
+            merged.append(application)
+        }
+        excludedApplications = merged.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Restores every setting to its default value.
+    func resetToDefaults() {
+        for key in Key.all { defaults.removeObject(forKey: key) }
+        showMenuBarIcon = Defaults.showMenuBarIcon
+        maxItems = Defaults.maxItems
+        maxStorageMB = Defaults.maxStorageMB
+        retention = Defaults.retention
+        preservePinned = Defaults.preservePinned
+        duplicateHandling = Defaults.duplicateHandling
+        excludedApplications = DefaultExclusions.applications
+        sensitiveDetectionEnabled = Defaults.sensitiveDetection
+        isMonitoringPaused = false
+        pollingInterval = Defaults.pollingInterval
+    }
+
+    private func store(_ value: Any?, _ key: String, _ change: Change) {
+        defaults.set(value, forKey: key)
+        onChange?(change)
+    }
+
+    private static func positive(_ value: Int?) -> Int? {
+        guard let value, value > 0 else { return nil }
+        return value
+    }
+}

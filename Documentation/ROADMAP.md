@@ -1,0 +1,40 @@
+# Roadmap
+
+Each milestone stays in scope: features from a later milestone are not started early.
+
+## Milestone 0: Project foundation ✅
+Environment inspection, Git repository, Xcode project, xcconfig-based branding, menu bar app, settings window, design tokens, documentation, and the build / test / lint / verify / run / package scripts.
+
+## Milestone 1: Clipboard engine ✅ (awaiting review)
+- `changeCount` monitoring
+- Capture of text, rich text, HTML, URLs, images (including screenshots) and file URLs, preserving multiple items and representations
+- Classification: text, rich text, code with a language guess, link, image, file
+- SwiftData persistence plus a blob store; thumbnails
+- Duplicate detection, retention (age, count, size), pinned items kept
+- Marker and exclusion privacy, sensitive-content detection, pause, clear
+- Self-write suppression; restoring items to the clipboard
+- 99 unit tests
+
+## Milestone 2: Premium clipboard interface
+- Floating horizontal panel (non-activating `NSPanel`) near the bottom of the active display, respecting the Dock and menu bar
+- Cards for each kind, using the design system; lazy thumbnails
+- Category filters, live search (with search tests), pinned access, item count, shortcut hints, empty states
+- Keyboard navigation (←/→, ⏎, ⎋, ⌘F, ⌘P, ⌘⌫); light and dark appearance; Reduce Motion
+- Appearance and panel-position settings
+- Responsive with 10k items
+
+## Milestone 3: System integration
+- Global ⌘⇧V (Carbon `RegisterEventHotKey`), customizable
+- Auto-paste via a synthetic ⌘V, Accessibility onboarding, copy-only fallback, Secure Input detection
+- Paste as plain text (⌘⇧⏎)
+- Launch at login (`SMAppService.mainApp`)
+- Multiple displays, fullscreen apps, Spaces
+
+## Milestone 4: Productivity
+Collections, permanent snippets, multi-select, sequential paste queue, better classification, search filters, Vision OCR for images, expanded previews.
+
+## Milestone 5: Developer tools (optional, out of the main panel)
+JSON format and validation, syntax highlighting, regex search, saved commands, SQL, prompts, text diff, character and line counts.
+
+## Milestone 6: Performance, privacy and release
+Profiling (CPU, memory, large histories), image storage optimization, encryption at rest (D14), sleep and wake, migration and corruption testing, app icon, standalone `.app`, install and uninstall docs, signing and notarization notes for public distribution.

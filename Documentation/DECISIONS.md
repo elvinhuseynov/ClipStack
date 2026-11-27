@@ -1,0 +1,114 @@
+# Decisions
+
+This file records each significant decision: its context, the choice made and the reasoning behind it. Newest entries go at the end.
+
+## Environment at project start (2026-11-27)
+
+- Host: macOS 26.6.2 (25G83), Apple Silicon (arm64)
+- Xcode 27.2 (27B52), macOS SDK 27.2, Swift 6.4.2, `swift-format` 6.4.4 (included in the toolchain)
+- No XcodeGen, Tuist or SwiftLint installed, and none added.
+- One "Apple Development" signing identity available.
+
+## D1. Hand-written Xcode project with synchronized folders
+
+**Choice:** `ClipStack.xcodeproj` uses `PBXFileSystemSynchronizedRootGroup` (objectVersion 77). Build settings live in `Config/*.xcconfig`. There is a shared scheme.
+**Why:** A real app project gives a proper bundle, asset catalog, signing, archiving and `SMAppService` (M3). Synchronized folders mean files are never listed in the pbxproj one by one, so adding a file means creating it on disk and nothing else. This avoids depending on XcodeGen or Tuist.
+**Trade-off:** The pbxproj was written by hand. It is small and stable, and `xcodebuild -list` and Xcode both open it.
+
+## D2. Branding isolated in `Config/Branding.xcconfig`
+
+Product name, display name, bundle ID, copyright and version all live there. The Swift module name is pinned to `ClipStack`, so a rename does not break `@testable import`. In code, `Brand` reads these values from the bundle. A rename also needs the scheme's `BuildableName` and `APP_NAME` in `Scripts/common.sh` updated (both are noted in the file).
+
+## D3. Not sandboxed; Hardened Runtime in Release
+
+Automatic paste in M3 sends ⌘V events to the previously active app. That needs Accessibility trust, and the App Sandbox does not allow it. Maccy makes the same choice for the same reason. Hardened Runtime is on for Release. It is off for Debug so that hosted unit tests can be injected into ad-hoc signed builds.
+**Revisit** if Mac App Store distribution is ever wanted. That would need copy-only behaviour or a different paste mechanism.
+
+## D4. Stable code signing via an optional local xcconfig
+
+macOS ties its privacy decisions (pasteboard access, Accessibility) to the code signature. Ad-hoc signatures change on every build, so the user would be asked again after each rebuild. `Scripts/setup-signing.sh` writes a gitignored `Config/Local.xcconfig` that uses the developer's Apple Development identity. Without it, builds fall back to ad-hoc signing. No personal team ID is committed.
+
+## D5. Polling `changeCount`
+
+NSPasteboard has no change notification. The monitor reads `changeCount` on a `Timer`: every 0.5 s by default (0.25 to 2 s available in Settings), with 25% tolerance so the system can coalesce wake-ups. Reading `changeCount` does not read any content, so it does not trigger the macOS pasteboard prompt.
+Measured idle cost: about 0.25% CPU on average (see PROGRESS.md).
+
+## D6. Privacy checks before any content is read
+
+The order is: paused, then self-generated, then marker types, then excluded source app, and only then reading content. Types are metadata. The only data read before the exclusion check is the `org.nspasteboard.source` marker, which holds a bundle ID. Content-based detection (secrets) runs after reading but **before anything is persisted**.
+Exclusion uses every plausible source: if either the declared source or the frontmost app is excluded, the copy is skipped.
+
+## D7. Allowlist of representations
+
+The following types are captured:
+
+| Content | Types captured |
+|---|---|
+| Text | plain text, RTF, RTFD, HTML, URL |
+| Images | one per item, in order of preference: PNG, JPEG, TIFF |
+| Files | the file URL only (the file is referenced, not copied) |
+
+Private and dynamic (`dyn.*`) types are not read.
+**Why:** Formatting survives, the size of each capture stays bounded, and less private app data is ingested. Restoring writes back exactly what was stored.
+**Trade-off:** App-private formats (such as Office drawing objects) are not preserved. If that matters, it can be added later as an opt-in.
+
+## D8. Duplicate identity is the primary content, not all representations
+
+Hash namespaces:
+
+| Kind | Hash |
+|---|---|
+| Text-like (text, rich text, code, link) | Normalized text (line endings unified, surrounding whitespace trimmed) |
+| Image | Image bytes |
+| File | Sorted file paths |
+
+Copying the same text again therefore moves the existing item to the top, by default, and replaces its stored representations with the newest copy. "Keep original position" is available in Settings.
+
+## D9. Repository is a plain actor owning its ModelContext
+
+The repository is not a `@ModelActor`. It is an `actor` that creates its `ModelContext` lazily on first use. On macOS 14, a `@ModelActor` created on the main thread can end up running its work on the main thread. Creating the context inside the actor avoids that. The UI reads `Sendable` summaries through `HistoryStore`, which also avoids the macOS 14 problem of a main-thread context not seeing background saves.
+
+## D10. Inline threshold and blob store
+
+Payloads of 128 KB or less are stored inline in SQLite. That covers almost all text, and the whole item is fetched in one read. Larger payloads go to content-addressed files. This keeps the database small and gives one place to add encryption (see D14).
+
+## D11. Settings window built with AppKit
+
+An `NSTabViewController` with toolbar-style tabs holds SwiftUI `Form` panes. The SwiftUI `Settings` scene was not used because opening it from an agent (menu-bar-only) app is unreliable, and it is impossible when the menu bar icon is hidden. Reopening the app (Finder, Spotlight, `open`) shows Settings.
+
+## D12. Global hotkey: Carbon `RegisterEventHotKey` (M3)
+
+The hotkey will use Carbon `RegisterEventHotKey`. It needs no permission, has no dependencies, still works on current macOS, and only fires for the registered combination. A small Swift package such as KeyboardShortcuts would mainly add a recorder UI, which can be built in about 100 lines if needed. To be confirmed when M3 starts.
+
+## D13. Floating panel: non-activating `NSPanel` (M2/M3)
+
+The panel will be a `.nonactivatingPanel` that can become key (`canBecomeKey` overridden), with `.canJoinAllSpaces` and `.fullScreenAuxiliary`. The previously active app stays frontmost, so pasting means writing to the pasteboard and posting ⌘V, with no fragile focus restoration. This is how Spotlight and Raycast behave.
+
+## D14. Encryption at rest: deferred to M6, design prepared
+
+The planned approach:
+- AES-GCM (CryptoKit) with a key stored in the Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`).
+- It would apply to blob files and the inline payload columns.
+- Search text and previews are a harder problem: encrypting them prevents SQLite-level search. Options are to search in memory over decrypted summaries, or to encrypt only payloads.
+
+Until then, files are protected by owner-only permissions and FileVault.
+
+## D15. Deployment target macOS 14
+
+macOS 14 covers SwiftData, `@Observable`, `MenuBarExtra(isInserted:)` and `NSApp.activate()`. The newer pasteboard-access API (macOS 15.4) is used behind `#available` checks.
+
+## D16. Content on the clipboard at launch is not captured
+
+The monitor starts from the current `changeCount`. This avoids importing whatever happened to be on the clipboard, which might be sensitive, every time the app launches.
+
+## Technical risks
+
+| Risk | Status / mitigation |
+|---|---|
+| **macOS pasteboard prompt** (15.4+): reading content prompts unless the user picks *Allow* | Status shown in the menu and in Settings › Privacy, with a deep link to `Privacy_Pasteboard`. A *deny* setting is detected and reported as `accessDenied`. Stable signing keeps the decision. The exact prompt behaviour on macOS 26 must be checked manually (TESTING.md). |
+| Accessibility for auto-paste (M3) | `AXIsProcessTrustedWithOptions`. Copy-only fallback. Secure Input (`IsSecureEventInputEnabled`) blocks synthetic events, so the app must detect it and explain. |
+| ⌘⇧V conflicts with "Paste and Match Style" in some apps | Make the shortcut configurable in M3. |
+| Huge images or files | 50 MB capture limit, a single image representation, ImageIO thumbnails without full decode, all heavy work off the main thread. |
+| Main-thread pasteboard reads of large data | Reads happen on the main actor because `NSPasteboard` thread safety is not documented. They are bounded by the size limit. Profile in M6. |
+| SwiftData maturity on macOS 14 | Plain actor and DTOs (D9), a versioned schema, and store recovery. |
+| Source attribution is wrong sometimes | Treated as best-effort metadata, and exclusion checks every candidate source. |

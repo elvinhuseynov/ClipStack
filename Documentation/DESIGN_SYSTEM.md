@@ -1,0 +1,96 @@
+# Design System
+
+The goal is to feel like a first-party macOS utility: quiet, fast and precise. Spotlight's restraint is the model, with PastePal-style visual cards for history. No custom branding assets are copied from other apps.
+
+Tokens live in [`UI/Theme/DesignTokens.swift`](../ClipStack/UI/Theme/DesignTokens.swift). Views use tokens, never hard-coded numbers.
+
+## Principles
+
+1. **System first.** Use system fonts, system colours, materials (`.regularMaterial` / `NSVisualEffectView` with `.hudWindow` or `.popover`) and SF Symbols.
+2. **Content is the hero.** Cards show the copied content. Chrome stays low-contrast.
+3. **Restrained colour.** The accent colour marks selection and focus only. Content-type colour appears only as small glyph tints, if at all.
+4. **Keyboard first.** Every action has a key, and selection is always visible.
+5. **Short motion.** 120–260 ms. Nothing bounces. With Reduce Motion on, nothing animates.
+
+## Spacing (4-pt scale)
+
+| Token | Value | Use |
+|---|---|---|
+| `xxs` | 2 | hairline gaps |
+| `xs` | 4 | icon to label |
+| `s` | 8 | inside cards |
+| `m` | 12 | card padding |
+| `l` | 16 | between cards, panel padding |
+| `xl` | 24 | section spacing |
+| `xxl` | 32 | large separations |
+
+## Radii
+
+`small` 6 (badges) · `medium` 10 (controls) · `card` 14 · `panel` 22. A nested shape's radius equals its container's radius minus the padding between them.
+
+## Typography
+
+| Token | Spec | Use |
+|---|---|---|
+| `panelTitle` | 13 semibold | panel header |
+| `search` | 15 regular | search field |
+| `cardBody` | 12 regular | text previews |
+| `cardCode` | 11 monospaced | code previews |
+| `cardMeta` | 10.5 medium, secondary | app name, time, type |
+
+## Colour
+
+- Text: `primary` / `secondary` / `tertiary` label colours only.
+- Card fill: `controlBackgroundColor` at 60% on top of the panel material.
+- Selection: a 2 pt accent-colour ring plus a subtle accent tint (10–15%).
+- Status: green (healthy), orange (needs attention), red (blocked), always paired with text.
+- Both appearances are verified for every component. No colour is hard-coded for only light or only dark mode.
+
+## Elevation
+
+- Cards: shadow radius 6, opacity 0.12. Removed when Increase Contrast is on, and replaced by a separator-colour border.
+- Panel: shadow radius 24, opacity 0.25. Material background, 22 pt corner radius.
+
+## Motion
+
+`DesignTokens.Motion.animation(_:reduceMotion:)` must wrap every animation.
+
+| Token | Spec | Use |
+|---|---|---|
+| `quick` | easeOut 0.12 s | selection changes |
+| `standard` | easeInOut 0.18 s | filter changes, list updates |
+| `panel` | spring 0.26 s, damping 0.9 | panel appear and disappear |
+
+## Card anatomy (M2)
+
+```
+┌──────────────────────────────┐
+│ [app icon] App Name     📌   │  ← cardMeta, secondary
+│                              │
+│  Content preview             │  ← cardBody / cardCode / thumbnail
+│  (kind-specific layout)      │
+│                              │
+│ [kind glyph] Text · 2m ago   │  ← cardMeta, tertiary
+└──────────────────────────────┘
+```
+
+Each kind gets its own preview:
+
+| Kind | Preview |
+|---|---|
+| Text | Up to about 8 lines, truncated at the tail |
+| Code | Monospaced, with a language badge |
+| Image | Aspect-fit thumbnail and its dimensions |
+| Link | Host large, full URL small |
+| File | Native file icon, name, type, and "+N more" for several files |
+
+## Accessibility
+
+- Every icon-only control has an accessibility label.
+- Cards expose kind, source and relative time as one accessibility element.
+- The app respects Reduce Motion, Increase Contrast and Reduce Transparency (which falls back to an opaque window background).
+- No information is conveyed by colour alone.
+
+## Settings
+
+Settings use native toolbar tabs (`NSTabViewController`, `.toolbar` style) and `Form` with `.formStyle(.grouped)`. Explanations go in footers in footnote style, written in plain language.

@@ -1,0 +1,17 @@
+# Build output
+build/
+dist/
+DerivedData/
+*.xcresult
+
+# Xcode user state
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+ClipStack.xcodeproj/project.xcworkspace/xcuserdata/
+
+# Machine-specific signing configuration (see Scripts/setup-signing.sh)
+Config/Local.xcconfig
+
+# macOS
+.DS_Store

@@ -1,0 +1,14 @@
+// Branding — change these values to rename the product.
+//
+// The Swift module name stays `ClipStack` (see Shared.xcconfig) so that renaming the
+// product does not break `@testable import ClipStack` in the test target.
+// If you rename the product, also update the BuildableName entries in
+// ClipStack.xcodeproj/xcshareddata/xcschemes/ClipStack.xcscheme and APP_NAME in Scripts/common.sh.
+
+CLIPSTACK_PRODUCT_NAME = ClipStack
+CLIPSTACK_DISPLAY_NAME = ClipStack
+CLIPSTACK_BUNDLE_ID = app.clipstack.ClipStack
+CLIPSTACK_COPYRIGHT = Copyright © 2026. All rights reserved.
+
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1

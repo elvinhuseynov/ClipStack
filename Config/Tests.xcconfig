@@ -1,0 +1,10 @@
+// Settings for the ClipStackTests unit test target (hosted by the app).
+
+PRODUCT_NAME = ClipStackTests
+PRODUCT_MODULE_NAME = ClipStackTests
+PRODUCT_BUNDLE_IDENTIFIER = $(CLIPSTACK_BUNDLE_ID).tests
+GENERATE_INFOPLIST_FILE = YES
+
+TEST_HOST = $(BUILT_PRODUCTS_DIR)/$(CLIPSTACK_PRODUCT_NAME).app/Contents/MacOS/$(CLIPSTACK_PRODUCT_NAME)
+BUNDLE_LOADER = $(TEST_HOST)
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks @loader_path/../Frameworks

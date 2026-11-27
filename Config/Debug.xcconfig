@@ -1,0 +1,13 @@
+#include "Shared.xcconfig"
+
+DEBUG_INFORMATION_FORMAT = dwarf
+ONLY_ACTIVE_ARCH = YES
+ENABLE_TESTABILITY = YES
+SWIFT_OPTIMIZATION_LEVEL = -Onone
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG $(inherited)
+GCC_OPTIMIZATION_LEVEL = 0
+MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE
+
+// Hardened Runtime is enabled for Release only. With ad-hoc signing, hosted unit tests
+// cannot be injected into a hardened process (library validation has no Team ID to compare).
+ENABLE_HARDENED_RUNTIME = NO
