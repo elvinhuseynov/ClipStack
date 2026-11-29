@@ -13,7 +13,8 @@
     /// Other arguments: `--show-panel`, `--show-settings`, `--panel-benchmark`, `--panel-search=<text>`,
     /// `--select-three`, `--show-preview`, `--keep-panel` (don't close when focus leaves, for screenshots),
     /// `--settings-tab=<index>`, `--new-snippet`, `--panel-filter=<all|pinned|text|code|link|image|file>`,
-    /// `--appearance=<light|dark>`, `--devtools=<inspect|compare|regex|library>`.
+    /// `--appearance=<light|dark>`, `--devtools=<inspect|compare|regex|library>`,
+    /// `--demo-items=<count>` (large synthetic history for profiling).
     enum DemoMode {
         static var isRequested: Bool { CommandLine.arguments.contains("--demo") }
 
@@ -42,6 +43,44 @@
             await model.settle()
         }
 
+        /// A large synthetic history for profiling (`--demo-items=10000`): mostly text and code,
+        /// with one image in every 50 items. Inserted in batches, like a long-used history.
+        static func seedBulk(_ repository: ClipboardRepository, count: Int) async {
+            let processor = CaptureProcessor()
+            var policy = CapturePolicy.default
+            policy.detectSensitiveContent = false
+            let start = Date().addingTimeInterval(-Double(count) * 90)
+            let words = ["invoice", "deploy", "meeting", "customer", "release", "budget", "draft", "ticket", "review"]
+            var batch: [CaptureRecord] = []
+            func text(_ string: String) -> [[PasteboardRepresentation]] {
+                [[PasteboardRepresentation(type: PasteboardTypes.plainText, data: Data(string.utf8))]]
+            }
+            for index in 0..<count {
+                let items: [[PasteboardRepresentation]]
+                if index % 50 == 0 {
+                    let image = textImage("Screenshot \(index)", width: 1_200, height: 700)
+                    items = [[PasteboardRepresentation(type: PasteboardTypes.png, data: image)]]
+                } else if index % 7 == 0 {
+                    items = text(
+                        "func handler\(index)(request: Request) -> Response {\n    return .ok(\"\(words[index % words.count])\")\n}"
+                    )
+                } else {
+                    items = text(
+                        "\(words[index % words.count].capitalized) note \(index): "
+                            + String(repeating: "\(words[(index / 3) % words.count]) ", count: 5 + index % 40))
+                }
+                let snapshot = PasteboardSnapshot(
+                    changeCount: index, items: items, source: SourceApplication(bundleID: "com.apple.Notes", name: "Notes"),
+                    capturedAt: start.addingTimeInterval(Double(index) * 90))
+                if case .record(let record) = processor.process(snapshot, policy: policy) { batch.append(record) }
+                if batch.count == 500 {
+                    _ = try? await repository.insertBatch(batch)
+                    batch.removeAll()
+                }
+            }
+            _ = try? await repository.insertBatch(batch)
+        }
+
         /// The value of a `--name=value` launch argument.
         static func argument(_ name: String) -> String? {
             let prefix = "--\(name)="
@@ -63,8 +102,9 @@
                     container: try ModelContainerFactory.makeInMemoryContainer(),
                     blobs: try BlobStore(directory: temporary.appending(path: "Blobs")),
                     thumbnails: try BlobStore(directory: temporary.appending(path: "Thumbnails")),
-                    storeURL: nil)
-                return AppEnvironment(settings: settings, repository: repository, storeStatus: .inMemory, isDemo: true)
+                    storeURL: nil, cipher: PayloadCipher(masterKey: PayloadCipher.randomKey()))
+                return AppEnvironment(
+                    settings: settings, repository: repository, storeStatus: .inMemory, encryption: .enabled, isDemo: true)
             } catch {
                 fatalError("Demo storage failed: \(error)")
             }

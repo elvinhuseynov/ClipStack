@@ -38,5 +38,15 @@ Collections, permanent snippets, multi-select, sequential paste queue, better cl
 ## Milestone 5: Developer tools ✅
 A separate Developer Tools window (Inspect & Format, Compare, Regex, Library); JSON validation and order-preserving formatting; syntax highlighting in cards, preview and tools; regex testing and history search; snippet types (command, SQL, prompt with placeholders); text diff; character, word, line and byte counts. Schema V4. The panel gains only ⌘T, ⌘D and two context-menu items, all hidden when the feature is off.
 
-## Milestone 6: Performance, privacy and release
-Profiling (CPU, memory, large histories), image storage optimization, encryption at rest (D14), sleep and wake, migration and corruption testing, app icon, standalone `.app`, install and uninstall docs, signing and notarization notes for public distribution.
+## Milestone 6: Performance, privacy and release ✅
+- Profiling: idle CPU, memory, leaks, 10k-item history in the live UI and in tests
+- Image storage: lossless compression before encryption (uncompressed TIFF shrinks dramatically), deduplication kept
+- Encryption at rest: AES-256-GCM payloads and thumbnails, key in the Keychain, background encryption of existing history, store compaction (schema V5)
+- Error handling for damaged, missing or undecryptable data, disk-full and storage errors
+- Sleep and wake handling; restart, migration (V1–V5) and corruption-recovery tests
+- App icon; stripped, hardened Release build; `.app`, zip and `.dmg`; install, uninstall and distribution docs, uninstall script
+
+## Possible next steps (not planned)
+- Encrypted search index (needs a different persistence layer, D37)
+- Developer ID signing and notarization for public release (DISTRIBUTION.md)
+- Opt-in update checks

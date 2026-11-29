@@ -9,6 +9,8 @@ final class PreviewState {
     private(set) var detail: ItemDetail?
     private(set) var image: NSImage?
     private(set) var isLoading = false
+    /// Set when the item could not be read (damaged data, unavailable key).
+    private(set) var failureMessage: String?
     @ObservationIgnored var onCopyText: ((String) -> Void)?
 
     @ObservationIgnored private let repository: ClipboardRepository
@@ -23,7 +25,14 @@ final class PreviewState {
         loadTask?.cancel()
         isLoading = true
         loadTask = Task { [repository] in
-            let detail = try? await repository.detail(id: id)
+            let detail: ItemDetail?
+            do {
+                detail = try await repository.detail(id: id)
+                self.failureMessage = nil
+            } catch {
+                detail = nil
+                self.failureMessage = DiagnosticsCenter.describe(error)
+            }
             guard !Task.isCancelled else { return }
             self.detail = detail
             self.image = nil

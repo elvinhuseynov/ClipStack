@@ -7,3 +7,13 @@ SWIFT_OPTIMIZATION_LEVEL = -O
 SWIFT_COMPILATION_MODE = wholemodule
 GCC_OPTIMIZATION_LEVEL = s
 ENABLE_HARDENED_RUNTIME = YES
+
+// Milestone 6: release hardening.
+// Strip symbols from the shipped binary (the dSYM keeps them for crash symbolication).
+DEPLOYMENT_POSTPROCESSING = YES
+STRIP_INSTALLED_PRODUCT = YES
+STRIP_STYLE = all
+COPY_PHASE_STRIP = YES
+// Do not add the debugging entitlement (get-task-allow) that development signing injects by default:
+// other processes must not be able to attach to a release build. Required for notarization too.
+CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO

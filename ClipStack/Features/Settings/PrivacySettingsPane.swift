@@ -79,6 +79,29 @@ struct PrivacySettingsPane: View {
             }
 
             Section {
+                let diagnostics = environment.diagnostics
+                HStack {
+                    Text("Encryption")
+                    Spacer()
+                    StatusBadge(
+                        text: diagnostics.encryptionStatus == .enabled ? "On" : "Off",
+                        tone: diagnostics.encryptionStatus == .enabled ? .healthy : .warning)
+                }
+                if let pending = diagnostics.pendingEncryption, pending > 0 {
+                    Text("Encrypting \(pending.formatted()) items saved before encryption was available…")
+                        .foregroundStyle(.secondary)
+                }
+                if case .unavailable(let reason) = diagnostics.encryptionStatus {
+                    Text(reason).foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text(
+                    "Copied content, images and thumbnails are encrypted on disk (AES-256-GCM) with a key kept in your login Keychain. Titles, previews and search text stay readable to \(Brand.displayName) so search stays fast; FileVault protects them, along with everything else on the disk."
+                )
+                .settingsFootnote()
+            }
+
+            Section {
                 HStack {
                     Text("Delete all clipboard history from this Mac.")
                     Spacer()

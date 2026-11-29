@@ -16,6 +16,48 @@ final class DiagnosticsCenter {
     /// Time from the open request until the panel was on screen, for the most recent open.
     private(set) var lastPanelOpenDuration: Duration?
     var storeStatus: ModelContainerFactory.StoreStatus = .normal
+    var encryptionStatus: EncryptionStatus = .notApplicable
+    /// Payloads still waiting to be encrypted (after an upgrade), if known.
+    var pendingEncryption: Int?
+    /// Items that could not be read (damaged, missing or undecryptable payloads) this session.
+    private(set) var unreadableCount = 0
+    private(set) var lastStorageError: String?
+
+    enum EncryptionStatus: Equatable, Sendable {
+        case enabled
+        case unavailable(String)
+        /// In-memory fallback storage.
+        case notApplicable
+
+        var description: String {
+            switch self {
+            case .enabled: "On (AES-256-GCM, key in the Keychain)"
+            case .unavailable(let reason): "Off — \(reason)"
+            case .notApplicable: "Not applicable (history kept in memory)"
+            }
+        }
+    }
+
+    /// Records a storage failure (never content: only the error's type and code).
+    func recordStorageError(_ error: Error, unreadable: Bool = false) {
+        if unreadable { unreadableCount += 1 }
+        lastStorageError = Self.describe(error)
+    }
+
+    nonisolated static func describe(_ error: Error) -> String {
+        switch error {
+        case ClipboardRepository.PayloadError.damaged: "Stored data is damaged or was encrypted with another key"
+        case ClipboardRepository.PayloadError.missing: "A stored file is missing"
+        case ClipboardRepository.PayloadError.keyUnavailable: "The encryption key is not available"
+        case ClipboardRepository.RepositoryError.itemNotFound: "The item no longer exists"
+        default:
+            if (error as NSError).domain == NSCocoaErrorDomain, (error as NSError).code == NSFileWriteOutOfSpaceError {
+                "The disk is full"
+            } else {
+                "\(type(of: error)) (\((error as NSError).code))"
+            }
+        }
+    }
     var storageUsage: ClipboardRepository.StorageUsage?
 
     func record(_ result: CaptureCoordinator.Result) {
@@ -28,8 +70,9 @@ final class DiagnosticsCenter {
             lastCaptureAt = Date()
         case .skipped(let reason):
             recordSkip(reason)
-        case .failed:
+        case .failed(let error):
             failedCount += 1
+            if let error { lastStorageError = Self.describe(error) }
         }
     }
 
@@ -69,6 +112,8 @@ final class DiagnosticsCenter {
             "Monitoring: \(settings.isMonitoringPaused ? "paused" : (monitorRunning ? "running" : "stopped")), interval \(interval)s",
             "Pasteboard access: \(access.rawValue)",
             "Store: \(storeStatusDescription)",
+            "Encryption: \(encryptionStatus.description)\(pendingEncryption.map { $0 > 0 ? ", \($0) payloads pending" : "" } ?? "")",
+            "Unreadable items this session: \(unreadableCount)\(lastStorageError.map { ", last storage error: \($0)" } ?? "")",
             "Captured this session: \(capturedCount), duplicates: \(duplicateCount), failed: \(failedCount)",
             "Retention removed this session: \(retentionRemovedCount)",
             "Last panel open: \(lastPanelOpenDuration.map { "\(Self.milliseconds($0)) ms" } ?? "—")",

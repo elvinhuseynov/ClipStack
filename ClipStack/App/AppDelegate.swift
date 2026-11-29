@@ -24,6 +24,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
             if environment.isDemo {
                 Task {
+                    if let count = DemoMode.argument("demo-items").flatMap(Int.init) {
+                        let start = ContinuousClock.now
+                        await DemoMode.seedBulk(environment.repository, count: count)
+                        Log.app.info(
+                            "Seeded \(count, privacy: .public) demo items in \(DiagnosticsCenter.milliseconds(ContinuousClock.now - start), privacy: .public) ms"
+                        )
+                    }
                     await DemoMode.seed(environment.repository)
                     await environment.history.refresh()
                     environment.recognition.schedule()

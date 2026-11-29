@@ -22,6 +22,16 @@ actor ClipboardRepository {
         case itemNotFound
     }
 
+    /// Why a stored payload could not be read.
+    enum PayloadError: Error, Equatable {
+        /// The payload is encrypted and no key is available (Keychain unavailable).
+        case keyUnavailable
+        /// Decryption or decompression failed: the data is damaged or was encrypted with another key.
+        case damaged
+        /// The payload file is missing.
+        case missing
+    }
+
     struct StorageUsage: Sendable, Equatable {
         var itemCount: Int
         var pinnedCount: Int
@@ -40,6 +50,8 @@ actor ClipboardRepository {
     private let thumbnails: BlobStore
     private let storeURL: URL?
     private let inlineThreshold: Int
+    /// Encrypts payloads at rest; `nil` when no key is available (payloads are then stored plain).
+    private let cipher: PayloadCipher?
 
     private lazy var context: ModelContext = {
         let context = ModelContext(container)
@@ -49,14 +61,18 @@ actor ClipboardRepository {
 
     init(
         container: ModelContainer, blobs: BlobStore, thumbnails: BlobStore, storeURL: URL?,
-        inlineThreshold: Int = ClipboardRepository.defaultInlineThreshold
+        inlineThreshold: Int = ClipboardRepository.defaultInlineThreshold, cipher: PayloadCipher? = nil
     ) {
         self.container = container
         self.blobs = blobs
         self.thumbnails = thumbnails
         self.storeURL = storeURL
         self.inlineThreshold = inlineThreshold
+        self.cipher = cipher
     }
+
+    /// True when new payloads are encrypted.
+    nonisolated var encryptsPayloads: Bool { cipher != nil }
 
     // MARK: Writing
 
@@ -363,21 +379,16 @@ actor ClipboardRepository {
         let grouped = Dictionary(grouping: item.representations, by: \.itemIndex)
         return try grouped.keys.sorted().map { index in
             try grouped[index, default: []].sorted { $0.order < $1.order }.map { representation in
-                let data: Data
-                if let inline = representation.inlineData {
-                    data = inline
-                } else if let key = representation.blobKey {
-                    data = try blobs.read(key)
-                } else {
-                    data = Data()
-                }
-                return PasteboardRepresentation(type: representation.typeIdentifier, data: data)
+                PasteboardRepresentation(type: representation.typeIdentifier, data: try payload(of: representation))
             }
         }
     }
 
+    /// Thumbnail bytes. Thumbnails are JPEG or PNG made by ClipStack, so an envelope header is unambiguous.
     func thumbnailData(key: String) -> Data? {
-        try? thumbnails.read(key)
+        guard let data = try? thumbnails.read(key) else { return nil }
+        guard PayloadCipher.isEnvelope(data) else { return data }
+        return try? cipher?.open(data)
     }
 
     func storageUsage() throws -> StorageUsage {
@@ -553,7 +564,8 @@ actor ClipboardRepository {
             sortBy: [SortDescriptor(\.lastCopiedAt, order: .reverse)])
         descriptor.fetchLimit = 1
         guard let item = try context.fetch(descriptor).first else { return nil }
-        let data = try pasteboardItems(for: item.id).flatMap { $0 }
+        // An unreadable image is skipped rather than retried forever.
+        let data = (try? pasteboardItems(for: item.id))?.flatMap { $0 }
             .first { PasteboardTypes.imageTypes.contains($0.type) }?.data
         guard let data, !data.isEmpty else {
             item.ocrStatus = OCRStatus.skipped.rawValue
@@ -676,16 +688,10 @@ actor ClipboardRepository {
         for (itemIndex, representations) in record.items.enumerated() {
             for (order, representation) in representations.enumerated() {
                 let size = representation.data.count
-                var inlineData: Data?
-                var blobKey: String?
-                if size > inlineThreshold {
-                    blobKey = try blobs.write(representation.data)
-                } else {
-                    inlineData = representation.data
-                }
+                let payload = try storePayload(representation.data)
                 let stored = ClipboardRepresentation(
                     itemIndex: itemIndex, order: order, typeIdentifier: representation.type,
-                    byteCount: size, inlineData: inlineData, blobKey: blobKey)
+                    byteCount: size, inlineData: payload.inline, blobKey: payload.blobKey, isSealed: payload.sealed)
                 context.insert(stored)
                 item.representations.append(stored)
                 totalBytes += size
@@ -693,8 +699,9 @@ actor ClipboardRepository {
         }
 
         item.thumbnailKey = nil
+        item.thumbnailSealed = false
         if let thumbnail = record.thumbnail {
-            item.thumbnailKey = try thumbnails.write(thumbnail)
+            (item.thumbnailKey, item.thumbnailSealed) = try storeThumbnail(thumbnail)
             totalBytes += thumbnail.count
         }
 
@@ -721,6 +728,138 @@ actor ClipboardRepository {
         item.urlHost = classification.urlHost
         item.detectedLanguage = classification.detectedLanguage
         item.hasRichText = classification.hasRichText
+    }
+
+    // MARK: Payload encryption
+
+    /// Stores one payload inline or as a blob, encrypted when a key is available.
+    private func storePayload(_ data: Data) throws -> (inline: Data?, blobKey: String?, sealed: Bool) {
+        guard let cipher else {
+            return data.count > inlineThreshold ? (nil, try blobs.write(data), false) : (data, nil, false)
+        }
+        let sealed = try cipher.seal(data)
+        guard data.count > inlineThreshold else { return (sealed, nil, true) }
+        let key = cipher.blobKey(for: data)
+        try blobs.write(sealed, key: key)
+        return (nil, key, true)
+    }
+
+    private func storeThumbnail(_ data: Data) throws -> (key: String, sealed: Bool) {
+        guard let cipher else { return (try thumbnails.write(data), false) }
+        let key = cipher.blobKey(for: data)
+        try thumbnails.write(try cipher.seal(data), key: key)
+        return (key, true)
+    }
+
+    /// The plain bytes of a stored representation.
+    private func payload(of representation: ClipboardRepresentation) throws -> Data {
+        let raw: Data
+        if let inline = representation.inlineData {
+            raw = inline
+        } else if let key = representation.blobKey {
+            do {
+                raw = try blobs.read(key)
+            } catch {
+                throw PayloadError.missing
+            }
+        } else {
+            return Data()
+        }
+        guard representation.isSealed else { return raw }
+        guard let cipher else { throw PayloadError.keyUnavailable }
+        do {
+            return try cipher.open(raw)
+        } catch {
+            throw PayloadError.damaged
+        }
+    }
+
+    /// Whether every payload and the thumbnail of an item are stored as encrypted envelopes
+    /// (checks the stored bytes, not only the flags). For diagnostics and tests.
+    func isStoredEncrypted(id: UUID) throws -> Bool {
+        guard let item = try item(withID: id) else { throw RepositoryError.itemNotFound }
+        for representation in item.representations {
+            let raw = representation.inlineData ?? representation.blobKey.flatMap { try? blobs.read($0) }
+            guard representation.isSealed, let raw, PayloadCipher.isEnvelope(raw) else { return false }
+        }
+        if let key = item.thumbnailKey {
+            guard item.thumbnailSealed, let data = try? thumbnails.read(key), PayloadCipher.isEnvelope(data) else {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Payloads stored before encryption (or while no key was available) that are still plain.
+    func pendingEncryptionCount() throws -> Int {
+        let representations = try context.fetchCount(
+            FetchDescriptor<ClipboardRepresentation>(predicate: #Predicate { $0.isSealed == false }))
+        let thumbnails = try context.fetchCount(
+            FetchDescriptor<ClipboardItem>(predicate: #Predicate { $0.thumbnailKey != nil && $0.thumbnailSealed == false }))
+        return representations + thumbnails
+    }
+
+    /// Encrypts payloads and thumbnails that are still plain, in batches (after migrating to V5).
+    /// Old plain blob files are deleted once nothing references them. Returns the number encrypted.
+    @discardableResult
+    func encryptPendingPayloads(batchSize: Int = 100) throws -> Int {
+        guard cipher != nil else { return 0 }
+        var total = 0
+        while !Task.isCancelled {
+            var descriptor = FetchDescriptor<ClipboardRepresentation>(predicate: #Predicate { $0.isSealed == false })
+            descriptor.fetchLimit = batchSize
+            let batch = try context.fetch(descriptor)
+            if batch.isEmpty { break }
+            var released = FileKeys()
+            for representation in batch {
+                let data: Data
+                if let inline = representation.inlineData {
+                    data = inline
+                } else if let key = representation.blobKey, let stored = try? blobs.read(key) {
+                    data = stored
+                    released.blobs.insert(key)
+                } else {
+                    // Nothing readable to encrypt (empty, or the file is already gone).
+                    representation.isSealed = true
+                    continue
+                }
+                let stored = try storePayload(data)
+                representation.inlineData = stored.inline
+                representation.blobKey = stored.blobKey
+                representation.isSealed = true
+                total += 1
+            }
+            try context.save()
+            deleteUnreferenced(released)
+        }
+        while !Task.isCancelled {
+            var descriptor = FetchDescriptor<ClipboardItem>(
+                predicate: #Predicate { $0.thumbnailKey != nil && $0.thumbnailSealed == false })
+            descriptor.fetchLimit = batchSize
+            let batch = try context.fetch(descriptor)
+            if batch.isEmpty { break }
+            var released = FileKeys()
+            for item in batch {
+                guard let key = item.thumbnailKey, let data = try? thumbnails.read(key) else {
+                    item.thumbnailKey = nil
+                    continue
+                }
+                if PayloadCipher.isEnvelope(data) {
+                    item.thumbnailSealed = true
+                    continue
+                }
+                (item.thumbnailKey, item.thumbnailSealed) = try storeThumbnail(data)
+                released.thumbnails.insert(key)
+                total += 1
+            }
+            try context.save()
+            deleteUnreferenced(released)
+        }
+        if total > 0, let storeURL {
+            // Plain copies may remain in free database pages until the file is compacted at next launch.
+            StoreCompactor.requestCompaction(storeURL: storeURL)
+        }
+        return total
     }
 
     private struct FileKeys {

@@ -15,6 +15,15 @@ struct ItemPreviewView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 .padding(DesignTokens.Spacing.l + 2)
+            } else if let failure = state.failureMessage {
+                VStack(spacing: DesignTokens.Spacing.s) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 28))
+                        .foregroundStyle(DesignTokens.Palette.warning)
+                    Text("This item can't be shown").font(.system(size: 13, weight: .semibold))
+                    Text(failure).font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ProgressView()
                     .controlSize(.small)

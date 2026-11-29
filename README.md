@@ -74,6 +74,8 @@ ClipStack runs from the menu bar (it has no Dock icon). Copy a few things, then 
 
 Everything runs on this Mac. You can hide Developer Tools in Settings › General.
 
+**Encryption.** Copied content, images and thumbnails are encrypted on disk with a key kept in your login Keychain. Previews and search text stay readable so that search is instant; see [PRIVACY.md](Documentation/PRIVACY.md#encryption-at-rest-milestone-6).
+
 **Paste queue.** Select several items and press ⌥⏎. The first one is pasted now; press **⌃⌘V** in any app for each next item. The queue shortcut is only active while a queue is waiting. You can change it in Settings › General.
 
 **Text in images.** Text in screenshots and other copied images is recognized on your Mac (Apple's Vision framework, offline), so a search finds it. You can turn this off in Settings › Privacy.
@@ -96,25 +98,27 @@ macOS asks before an app reads the clipboard. The first time ClipStack records a
 | `Scripts/lint.sh [--fix]` | `swift-format` strict lint (`--fix` formats first) |
 | `Scripts/verify.sh` | Lint, warning-free Debug + Release builds, tests |
 | `Scripts/run.sh [Debug\|Release]` | Build and (re)launch the app |
-| `Scripts/package.sh` | Release build copied to `dist/ClipStack.app` plus a zip |
+| `Scripts/package.sh` | Release build: `dist/ClipStack.app`, a zip and a `.dmg` |
+| `Scripts/uninstall.sh [--dry-run] [--keep-data]` | Remove the app, history, Keychain key, settings and permissions, asking before each step |
+| `swift Scripts/make-icon.swift` | Redraw the app icon into the asset catalog |
 | `Scripts/setup-signing.sh [--ad-hoc]` | Create or remove the gitignored `Config/Local.xcconfig` signing override |
 
 ## Install and uninstall (personal use)
 
-**Install.** Run `Scripts/package.sh`, then drag `dist/ClipStack.app` to `/Applications`.
+```bash
+Scripts/setup-signing.sh   # once
+Scripts/package.sh         # dist/ClipStack.app, .zip and a drag-to-Applications .dmg
+Scripts/uninstall.sh       # asks before each step; --dry-run to preview, --keep-data to keep history
+```
 
-**Uninstall:**
-1. Quit ClipStack from its menu.
-2. Delete `/Applications/ClipStack.app`.
-3. Delete the history: `rm -rf ~/Library/Application\ Support/app.clipstack.ClipStack`
-4. Delete the settings: `defaults delete app.clipstack.ClipStack`
-5. Optionally remove ClipStack from System Settings › Privacy & Security › Paste from Other Apps and › Accessibility, and from General › Login Items.
+[INSTALL.md](Documentation/INSTALL.md) covers first launch, updates, where data lives and manual uninstall. [DISTRIBUTION.md](Documentation/DISTRIBUTION.md) covers what a public release would need (Developer ID, notarization).
 
 ## Documentation
 
 - [ARCHITECTURE.md](Documentation/ARCHITECTURE.md): modules, data flow, threading
 - [DECISIONS.md](Documentation/DECISIONS.md): decisions, technical risks and the reasoning behind them
-- [PRIVACY.md](Documentation/PRIVACY.md): what is captured, what is not, where it is stored
+- [PRIVACY.md](Documentation/PRIVACY.md): what is captured, what is not, where it is stored, what is encrypted
+- [INSTALL.md](Documentation/INSTALL.md) and [DISTRIBUTION.md](Documentation/DISTRIBUTION.md): installing, uninstalling, public release requirements
 - [DESIGN_SYSTEM.md](Documentation/DESIGN_SYSTEM.md): visual language for the UI milestones
 - [TESTING.md](Documentation/TESTING.md): automated tests and the manual checklist
 - [ROADMAP.md](Documentation/ROADMAP.md) and [PROGRESS.md](Documentation/PROGRESS.md)

@@ -133,3 +133,11 @@ Toasts are a material capsule near the bottom of the active display, 13 pt mediu
 | Diff rows | Old and new line numbers, a `+` / `−` marker, monospaced text; inserted rows tinted green 14%, deleted rows red 12%. Rows span the full width. |
 | Regex matches | `findHighlightColor` at 45% behind each match; the match list shows capture groups as `$1 = …`. |
 | Snippet types | Command `terminal`, SQL `cylinder.split.1x2`, Prompt `text.bubble`, Text `square.and.pencil`. The card header and preview show the type instead of a source app. |
+
+## Milestone 6 additions
+
+| Element | Treatment |
+|---|---|
+| App icon | Drawn by `Scripts/make-icon.swift` as vectors at every size: an 824 pt squircle (185 pt radius) on the 1024 pt macOS grid with the standard drop shadow; a blue gradient (`#6C9BFF` → `#4A6CF6` → `#2F3FC8`) with a soft top light; a stack of three cards, the front one white with an accent bar and two text lines, bold enough to read at 16 px |
+| Encryption status | Settings › Privacy: "Encryption" row with a green "On" or orange "Off" badge, the reason when off, progress while existing items are encrypted, and a footer that states what is and isn't encrypted |
+| Unreadable items | Toast "This item's stored data is damaged; delete it with ⌘⌫"; the preview shows a warning symbol, "This item can't be shown" and the reason |

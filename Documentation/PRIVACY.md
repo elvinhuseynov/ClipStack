@@ -67,9 +67,9 @@ The developer tools (M5) work entirely on this Mac: JSON parsing, diffing, regex
 - **Clear History.** Available from the menu or Settings › Privacy. It deletes every unpinned item and its payload files.
 - **Pinned and collected items are permanent.** Expiry and Clear History never remove them. Unpin an item or remove it from its collections to make it subject to those again. Avoid pinning or collecting secrets.
 - **Automatic expiry.** Settings › History (default 30 days, 2,000 items, 512 MB). This applies to unpinned items only.
-- **Everything.** Delete the folder above and run `defaults delete app.clipstack.ClipStack`.
+- **Everything.** Run `Scripts/uninstall.sh` (it asks before each step), or see [INSTALL.md](INSTALL.md#uninstall) for the manual steps. Folders named `Backup-pre-v*` inside the data folder are copies made before upgrades; delete them once you're happy with the new version.
 
-Deleted database rows can remain in SQLite free pages until the database reuses them or is vacuumed. Payload files are deleted immediately. Secure deletion is out of scope; FileVault protects data at rest.
+Deleted database rows can remain in SQLite free pages until the database reuses them. ClipStack compacts the database (`VACUUM`) after encrypting existing history, which removes those pages; it does not compact after every deletion. Payload files are deleted immediately. Secure overwriting of disk blocks is out of scope: on Apple silicon the internal disk is always encrypted, and FileVault ties that encryption to your login password.
 
 ## macOS permissions
 
@@ -81,6 +81,26 @@ Deleted database rows can remain in SQLite free pages until the database reuses 
   - The system prompt is shown automatically at most once. After that you can grant access from Settings › General.
   - Without the permission, or while secure input (a password field) is active, ClipStack only copies the item and tells you to press ⌘V.
 
-## Encryption at rest
+## Encryption at rest (Milestone 6)
 
-Not yet implemented. Planned for Milestone 6: AES-GCM with a key held in the Keychain (see DECISIONS.md D14).
+**What is encrypted:** the copied content itself, meaning every stored representation (text, rich text, HTML, images, file references) and every image thumbnail. Each payload is sealed with AES-256-GCM before it is written, whether it's stored inside the database or as a file. A payload that compresses well is LZFSE-compressed first. Blob files are named with a keyed HMAC, so a file name doesn't reveal what the file contains.
+
+**The key** is a random 256-bit key created on first launch and stored in your login Keychain as a generic password: "ClipStack history encryption key", service `app.clipstack.ClipStack.storage-key`. It is readable only by ClipStack (signed with the same identity), available after the first unlock, never synchronised to iCloud, and never written anywhere else. Two subkeys are derived from it with HKDF: one encrypts, the other names files.
+
+**What stays readable inside the database**, so that search and the panel stay instant:
+- the 2,000-character preview
+- the lower-cased search text (up to 50,000 characters)
+- custom titles and recognized image text
+- app names, file names, timestamps and sizes
+
+**For text items this means most of the content is also present in readable form.** The encryption mainly protects images, screenshots, rich content and long texts. FileVault (and the always-on disk encryption of Apple silicon Macs) protects the database while the Mac is off or locked.
+
+**What it protects against:** copying `~/Library/Application Support/app.clipstack.ClipStack` (or a backup of it) to another machine reveals no images or full content without your Keychain. Other apps running as you can read the folder but not the key without a Keychain prompt.
+
+**What it doesn't protect against:** malware with your login password or an unlocked Keychain, someone using your unlocked Mac, and the readable search text described above.
+
+**Upgrading.** History saved before Milestone 6 is encrypted in the background on first launch. The database is then compacted at the next launch to remove leftover readable copies. `Backup-pre-v*` folders made before upgrades are not encrypted.
+
+**If the key is unavailable** (for example the Keychain is locked or access was denied), ClipStack keeps working: new items are stored unencrypted and encrypted later, and Settings › Privacy shows "Encryption: Off" with the reason. If the key is deleted, encrypted items can no longer be pasted. They stay listed and can be deleted.
+
+See DECISIONS.md D37 for the alternatives that were considered.

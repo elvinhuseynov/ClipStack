@@ -2,9 +2,9 @@ import Foundation
 
 /// Content-addressed file storage for large payloads.
 ///
-/// Files are named by the SHA-256 of their contents, so identical payloads are stored once.
-/// Writes are atomic and files are created with owner-only permissions. This is the single
-/// place where encryption at rest would be added (see DECISIONS.md).
+/// Files are named by the SHA-256 of their contents, or by a keyed HMAC for encrypted content
+/// (`PayloadCipher.blobKey`), so identical payloads are stored once. Writes are atomic and files
+/// are created with owner-only permissions. Encryption happens in the repository, before writing.
 final class BlobStore: Sendable {
     enum BlobError: Error {
         case invalidKey
@@ -30,6 +30,17 @@ final class BlobStore: Sendable {
         try fileManager.setAttributes(
             [.posixPermissions: NSNumber(value: StorageLocation.filePermissions)], ofItemAtPath: url.path)
         return key
+    }
+
+    /// Stores `data` under a caller-chosen key (keyed names for encrypted content). Existing files are kept.
+    func write(_ data: Data, key: String) throws {
+        let url = try fileURL(for: key)
+        let fileManager = FileManager.default
+        if fileManager.fileExists(atPath: url.path) { return }
+        try StorageLocation.createPrivateDirectory(at: url.deletingLastPathComponent())
+        try data.write(to: url, options: [.atomic])
+        try fileManager.setAttributes(
+            [.posixPermissions: NSNumber(value: StorageLocation.filePermissions)], ofItemAtPath: url.path)
     }
 
     func read(_ key: String) throws -> Data {

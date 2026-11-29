@@ -51,12 +51,16 @@ The tests are XCTest tests, hosted by the app. When `AppEnvironment` detects XCT
 | `SchemaV3MigrationTests` | 1 | A real V3 store opened with V4: snippet becomes a Text snippet, collection kept |
 | `DevToolsModelTests` | 5 | Live JSON validation with error position, minify with sorted keys, language detection, compare and inspect from history, regex tester and replacement, library filter, search and prompt filling |
 | `PanelDeveloperActionsTests` | 1 | ⌘T and ⌘D from the panel, two-item rule, disabled setting |
+| `PayloadCipherTests` | 6 | Round trip for 0 B–300 KB, fresh nonces, compression only when it helps, tampering, header flags, wrong key and invalid format detected, keyed blob names, real Keychain create/read/delete under a throwaway service, unavailable key reported |
+| `EncryptedStorageTests` | 7 | Payloads, blobs and thumbnails encrypted on disk (no plaintext in files), TIFF compression, reopen with the same key (restart), wrong key and no key fail gracefully while metadata stays usable, existing plain history encrypted in batches with old files removed and the store compacted, compaction removes deleted text from the database file, damaged and missing files reported and deletable, unreadable images skipped by OCR |
+| `StoreRecoveryTests` | 3 | Truncated store and garbage write-ahead log never prevent startup; a real V4 store migrates to V5 and is then encrypted |
+| `PowerEventsTests` | 2 | Sleep and wake callbacks (repeated sleep ignored, no callbacks after stop); a change made during sleep is captured right after wake |
 | `PerformanceTests` | 3 | 10k-item history including panel page and search timings, processor throughput, 4000×3000 thumbnail. Timings are printed as `PERF` lines. |
 
-Total: **211 tests**.
+Total: **229 tests**. Since M6, every repository in the suite encrypts its payloads (`TemporaryStorage.makeRepository()`), so all storage tests exercise the encrypted path.
 
 The global hotkey being pressed, real ⌘V delivery to other apps, and the window behaviour of the panel can't be unit-tested; they are in the manual checklist below. Panel visuals are checked with DEBUG demo mode:
-`open -n build/DerivedData/Build/Products/Debug/ClipStack.app --args --demo --keep-panel --show-panel [--panel-filter=pinned] [--panel-search=revenue] [--select-three] [--show-preview] [--appearance=light|dark]`, `--show-settings --settings-tab=2`, `--new-snippet`, or `--devtools=inspect|compare|regex|library`.
+`open -n build/DerivedData/Build/Products/Debug/ClipStack.app --args --demo --keep-panel --show-panel [--panel-filter=pinned] [--panel-search=revenue] [--select-three] [--show-preview] [--appearance=light|dark]`, `--show-settings --settings-tab=2`, `--new-snippet`, `--devtools=inspect|compare|regex|library`, or `--demo-items=10000` (large synthetic history for profiling).
 Demo mode uses sample data in memory and never reads your clipboard.
 
 ## Manual integration checklist
@@ -109,6 +113,12 @@ Before starting: run `Scripts/setup-signing.sh`, then `Scripts/run.sh Release` (
 | 40 | Library and prompts | Library › New › Prompt…, text `Translate {{text}} to {{language}}`; fill the fields; Copy; paste into TextEdit | The filled-in prompt is pasted; the prompt also appears in the panel as a pinned card |
 | 41 | Command snippet | New › Command…, `git status -sb` | The card is monospaced and highlighted; `is:command` finds it |
 | 42 | Hide developer tools | Settings › General › Developer tools off | The menu item and context-menu entries disappear; ⌘T / ⌘D do nothing |
+| 43 | Sleep and wake | Apple menu › Sleep with the panel open; wake; copy something | The panel was closed; the new copy appears in history; ⇧⌘V still works |
+| 44 | Restart | Quit ClipStack from the menu; open it again | Same history, pins, snippets and collections; Settings › Privacy shows Encryption On |
+| 45 | Upgrade from M5 | Install the M6 build over an M5 install that has images in history | Images still paste; Settings › Privacy shows On (and briefly "Encrypting N items"); no `-unreadable-` file in the data folder |
+| 46 | Keychain | Keychain Access › login › search "ClipStack" | One "ClipStack history encryption key" item; ClipStack never asked for access (Apple Development signing) |
+| 47 | Package and install | `Scripts/package.sh`; open the .dmg; drag to Applications; launch | Icon in Finder and the Dock-less app runs; `codesign -dv` shows Runtime and no `get-task-allow` |
+| 48 | Uninstall | `Scripts/uninstall.sh --dry-run`, then for real on a test account | Each step asks first; afterwards no data folder, key, settings or permissions remain |
 
 ## Measuring performance
 

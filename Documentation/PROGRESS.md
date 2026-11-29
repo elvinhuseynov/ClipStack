@@ -1,5 +1,69 @@
 # Progress
 
+## 2026-11-29: Milestone 6, performance, privacy and release
+
+### Done
+- **Encryption at rest:**
+  - AES-256-GCM for every stored payload and thumbnail. Payloads that compress well are LZFSE-compressed first.
+  - The key lives in the login Keychain; HKDF subkeys; HMAC file names.
+  - Schema V5 flags. Existing history is encrypted in background batches, and the store is compacted at the next launch.
+  - Settings › Privacy shows the status and exactly what isn't encrypted.
+  - Without a key ClipStack keeps working and says so.
+- **Image storage:** lossless compression before encryption. Uncompressed TIFF shrinks dramatically (4.3 MB → 16 KB for a screenshot-like image); PNG and JPEG are stored as they are. Deduplication is unchanged.
+- **Error handling:**
+  - Damaged, missing or undecryptable data gives a specific toast and a preview message, and the item can still be deleted.
+  - OCR skips unreadable images.
+  - Storage errors (for example, disk full) are described without content and shown in Settings › Advanced › Diagnostics.
+  - The queue tells apart a deleted item and an unreadable one.
+- **Sleep and wake:** polling and OCR stop before sleep and the panel closes. On wake ClipStack resumes and checks the clipboard immediately.
+- **Release build:**
+  - New app icon (vector-drawn by `Scripts/make-icon.swift`).
+  - Stripped symbols (dSYM kept) and no `get-task-allow`: 15 MB → 5.8 MB universal.
+  - `Scripts/package.sh` now also builds a drag-to-Applications `.dmg`.
+- **Install and uninstall:** `Documentation/INSTALL.md`, `Documentation/DISTRIBUTION.md`, and `Scripts/uninstall.sh` (asks before each step; `--dry-run`, `--keep-data`).
+- **Profiling support:** DEBUG `--demo-items=N` seeds a large synthetic history for live measurements.
+
+### Verification
+- `Scripts/verify.sh` passed: lint, warning-free Debug and Release builds, **229/229 tests** (18 new). Every repository test now runs with encryption on.
+- Tests cover restart (reopen with the same key), wrong or missing keys, encryption of existing history and compaction, truncated stores and garbage write-ahead logs, V4 → V5 migration, damaged and missing files, and sleep and wake.
+- **Package:**
+  - `dist/ClipStack.app` 5.8 MB, zip 2.7 MB, dmg 2.9 MB (verified with `hdiutil verify`).
+  - `codesign --verify --deep --strict` passes; the Hardened Runtime flag is set; no `get-task-allow`.
+  - `spctl` rejects it, as expected for a build that isn't notarized (D42).
+- `Scripts/uninstall.sh --dry-run` listed the right items and changed nothing. The real uninstall was not run.
+- **Live app:**
+  - History backed up to `Backup-pre-v5-20261129-222640`, then the M6 Release build was launched.
+  - The V4 → V5 migration needed no recovery.
+  - 102 existing payloads were encrypted in 20 ms, and the Keychain item was created without a prompt.
+  - The second launch compacted the store (WAL truncated); all 102 payloads are sealed and all 74 items are intact.
+
+### Measurements
+
+| Metric | Result |
+|---|---|
+| Idle CPU (60 s, live Release, M6) | **0.03%** |
+| Memory footprint (live, 74 items) | **24 MB** |
+| 10k-item history, demo (Debug build, in-memory store) | first panel open 128 ms, then 10–13 ms; footprint 77 MB (the whole store in RAM; an upper bound); **0 leaks** (`leaks`); idle CPU 0.03% |
+| 10k items with encryption (tests) | first page 15.6 ms; search + count 18.8–24.8 ms; batch insert 4.5 s (4.3 s before encryption) |
+| Encrypting existing history | 102 payloads in 20 ms (live) |
+| TIFF screenshot storage | 4.3 MB → 16 KB on disk |
+| App size | 5.8 MB (universal, stripped); dmg 2.9 MB |
+
+### Not verified automatically
+TESTING.md rows 43–48:
+- a real sleep and wake (I didn't put your Mac to sleep)
+- installing from the dmg by drag and drop
+- Gatekeeper on another Mac
+- the real uninstall
+- the Keychain prompt behaviour of ad-hoc builds
+
+### Known limitations
+- Previews, search text, titles and recognized text are stored readable (D37). For text items most of the content is therefore readable to anything that can read the database.
+- Compaction runs only after encrypting existing history, not after every deletion.
+- `Backup-pre-v*` folders from earlier upgrades are plain copies. Delete them once you're satisfied.
+- Not notarized; other Macs need Open Anyway.
+- Deleting the Keychain item makes encrypted history unreadable (items stay listed and deletable).
+
 ## 2026-11-29: Milestone 5, developer tools
 
 ### Done

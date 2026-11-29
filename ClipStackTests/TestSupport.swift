@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import CoreText
+import CryptoKit
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -113,13 +114,22 @@ final class TemporaryStorage {
         try location.prepare()
     }
 
-    func makeRepository(inlineThreshold: Int = ClipboardRepository.defaultInlineThreshold) throws -> ClipboardRepository {
+    /// The master key used by `makeRepository()`, the same for every repository of this storage
+    /// (like the Keychain key in the app), so data survives reopening.
+    let key = PayloadCipher.randomKey()
+
+    /// A repository over this storage. Payloads are encrypted unless `encrypted` is false, so the whole
+    /// suite exercises the encrypted path; `key` overrides the storage's key (wrong-key tests).
+    func makeRepository(
+        inlineThreshold: Int = ClipboardRepository.defaultInlineThreshold, encrypted: Bool = true, key: SymmetricKey? = nil
+    ) throws -> ClipboardRepository {
         ClipboardRepository(
             container: try ModelContainerFactory.makeContainer(at: location.storeURL),
             blobs: try BlobStore(directory: location.blobsDirectory),
             thumbnails: try BlobStore(directory: location.thumbnailsDirectory),
             storeURL: location.storeURL,
-            inlineThreshold: inlineThreshold)
+            inlineThreshold: inlineThreshold,
+            cipher: encrypted ? PayloadCipher(masterKey: key ?? self.key) : nil)
     }
 
     func tearDown() {

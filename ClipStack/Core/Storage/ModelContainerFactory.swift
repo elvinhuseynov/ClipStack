@@ -28,6 +28,7 @@ enum ModelContainerFactory {
     /// Opens the store at `storeURL`. If it cannot be opened (corruption, incompatible schema),
     /// the store files are renamed with a timestamp suffix rather than deleted, and a new store is created.
     static func makeContainerRecoveringIfNeeded(at storeURL: URL) throws -> (ModelContainer, StoreStatus) {
+        StoreCompactor.compactIfRequested(storeURL: storeURL)
         do {
             return (try makeContainer(at: storeURL), .normal)
         } catch {

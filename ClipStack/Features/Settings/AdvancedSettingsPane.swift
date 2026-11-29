@@ -44,6 +44,13 @@ struct AdvancedSettingsPane: View {
 
             Section {
                 InfoRow(title: "Store", value: diagnostics.storeStatusDescription)
+                InfoRow(title: "Encryption", value: diagnostics.encryptionStatus.description)
+                if diagnostics.unreadableCount > 0 || diagnostics.lastStorageError != nil {
+                    InfoRow(
+                        title: "Storage problems",
+                        value: "\(diagnostics.unreadableCount) unreadable"
+                            + (diagnostics.lastStorageError.map { " · \($0)" } ?? ""))
+                }
                 InfoRow(title: "Captured this session", value: diagnostics.capturedCount.formatted())
                 InfoRow(title: "Duplicates merged", value: diagnostics.duplicateCount.formatted())
                 InfoRow(title: "Skipped", value: skippedSummary(diagnostics))

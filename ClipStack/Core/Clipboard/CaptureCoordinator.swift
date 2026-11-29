@@ -8,7 +8,8 @@ final class CaptureCoordinator {
     enum Result: Sendable {
         case stored(ClipboardRepository.UpsertResult, ContentKind)
         case skipped(SkipReason)
-        case failed
+        /// Storing failed (for example, the disk is full). The error never contains content.
+        case failed(Error?)
     }
 
     var onResult: ((Result) -> Void)?
@@ -54,7 +55,7 @@ final class CaptureCoordinator {
                 return .stored(result, record.classification.kind)
             } catch {
                 Log.capture.error("Failed to store capture: \(String(describing: error), privacy: .public)")
-                return .failed
+                return .failed(error)
             }
         }
     }

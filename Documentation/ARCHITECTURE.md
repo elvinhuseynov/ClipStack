@@ -9,7 +9,7 @@ ClipStack/
   App/                 Entry point, AppDelegate, AppEnvironment (composition root), Brand
   Core/
     Clipboard/         Monitoring, reading, classification, writing back
-    Storage/           SwiftData repository, blob store, thumbnails, retention
+    Storage/           SwiftData repository, blob store, thumbnails, retention, PayloadCipher + Keychain key, StoreCompactor
     Privacy/           Marker/exclusion filter, sensitive-content detector, default exclusions
     Hashing/           ContentHasher (CryptoKit SHA-256)
     Settings/          SettingsStore (UserDefaults) and Sendable policy snapshots
@@ -17,9 +17,9 @@ ClipStack/
     Shortcuts/         Hotkey model, HotkeyService (Carbon RegisterEventHotKey; panel + queue slots)
     Paste/             PasteService, PasteQueue, Accessibility, secure input, keyboard-layout lookup
     Recognition/       TextRecognizer (Vision OCR) and RecognitionScheduler
-    System/            Launch at login (SMAppService)
+    System/            Launch at login (SMAppService), PowerEvents (sleep and wake)
     DevTools/          JSONTool, TextDiff (Myers), RegexPattern, PromptTemplate, TextStatistics, SyntaxHighlighter: pure, Sendable
-  Models/              SwiftData schemas V1–V3 (frozen) and V4 (current), migration plan, SnippetCategory, Sendable values
+  Models/              SwiftData schemas V1–V4 (frozen) and V5 (current), migration plan, SnippetCategory, Sendable values
   Features/
     FloatingPanel/     FloatingPanel (NSPanel), PanelController, PanelViewModel, PanelLayout, views
     Preview/           Expanded preview window (⌘Y) and its views
@@ -33,7 +33,7 @@ ClipStack/
   Resources/           Asset catalog
 ClipStackTests/        XCTest unit tests and MockPasteboard
 Config/                xcconfig files (branding, build settings, optional local signing)
-Scripts/               build / test / lint / verify / run / package / setup-signing
+Scripts/               build / test / lint / verify / run / package / setup-signing / uninstall, make-icon.swift
 ```
 
 Search is implemented as `SearchQuery` (token parser), `HistoryQuery` and repository predicates (`Core/Storage`). Collections are managed by the repository and shown by the panel, menu and Settings, so no separate Search or Collections feature folders exist.
@@ -104,7 +104,11 @@ RecognitionScheduler.schedule() (after image captures, at launch, when re-enable
 | `SensitiveContentDetector`, `PrivacyFilter` | `Sendable` | Heuristic secret detection; marker and exclusion rules |
 | `ContentHasher` | static | Identity hashes (duplicate detection), blob keys |
 | `ClipboardRepository` | `actor` | All SwiftData reads and writes, blob lifecycle, retention enforcement |
-| `BlobStore` | `Sendable` | Content-addressed files with 0600 permissions, atomic writes |
+| `BlobStore` | `Sendable` | Content-addressed (or HMAC-named) files with 0600 permissions, atomic writes |
+| `PayloadCipher` | `Sendable` | AES-256-GCM envelope with optional LZFSE compression; HKDF subkeys; HMAC blob names |
+| `KeychainKeyStore` / `InMemoryKeyStore` | `Sendable` | `StorageKeyProviding`: the master key from the login Keychain, or memory for tests and demo |
+| `StoreCompactor` | static | Requested `VACUUM` of the SQLite store before SwiftData opens it |
+| `PowerEvents` | `@MainActor` | Sleep and wake notifications; the environment stops and resumes monitoring and OCR |
 | `RetentionPlanner` / `RetentionService` | pure / `@MainActor` | Which items to delete; when to run (launch, debounced after capture, hourly) |
 | `SettingsStore` | `@MainActor @Observable` | Preferences, plus `CapturePolicy` / `RetentionPolicy` snapshots |
 | `HistoryStore` | `@MainActor @Observable` | Sendable summaries for the UI; copy back, pin, delete, clear |
@@ -135,6 +139,19 @@ RecognitionScheduler.schedule() (after image captures, at launch, when re-enable
   - `ClipboardRepresentation`: one stored pasteboard type of one pasteboard item, identified by `itemIndex` and `order`.
 - **Payloads**: up to 128 KB inline in the database. Larger payloads go to `Blobs/<2-char prefix>/<sha256>`, and thumbnails to `Thumbnails/…`. Identical payloads are stored once. A file is deleted when nothing references it any more, and a sweep at launch removes orphaned files.
 - **Recovery**: if the store cannot be opened, it is renamed `History-unreadable-<timestamp>.store` (never deleted) and a fresh store is created. Diagnostics report this. If Application Support cannot be used at all, the app falls back to an in-memory store and says so.
+
+## Encryption at rest (M6)
+
+```
+capture → CaptureRecord → repository.apply
+    payload ≤ 128 KB  → seal(compress?(bytes)) → ClipboardRepresentation.inlineData   (isSealed = true)
+    payload > 128 KB  → seal(…) → Blobs/<HMAC name>                                      (isSealed = true)
+    thumbnail         → seal(…) → Thumbnails/<HMAC name>                                 (thumbnailSealed = true)
+    preview, search text, titles → plain columns (searchable by predicate)
+read: payload(of:) → open → bytes; errors become PayloadError.keyUnavailable / .damaged / .missing
+launch: Keychain key → PayloadCipher (or nil + "Encryption: Off") → encryptPendingPayloads (batches)
+        → request compaction → next launch: StoreCompactor.compactIfRequested → ModelContainer
+```
 
 ## Threading rules
 

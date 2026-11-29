@@ -31,6 +31,7 @@ final class AppEnvironment {
     @ObservationIgnored let pasteService: PasteService
     @ObservationIgnored private let toast = ToastPresenter()
     @ObservationIgnored let recognition: RecognitionScheduler
+    @ObservationIgnored let power = PowerEvents()
     @ObservationIgnored private lazy var snippetEditor = SnippetEditorController()
     @ObservationIgnored let devToolsModel: DevToolsModel
     @ObservationIgnored private lazy var devTools = DevToolsWindowController(model: devToolsModel)
@@ -45,11 +46,12 @@ final class AppEnvironment {
 
     init(
         settings: SettingsStore, repository: ClipboardRepository, storeStatus: ModelContainerFactory.StoreStatus,
-        isDemo: Bool = false
+        encryption: DiagnosticsCenter.EncryptionStatus = .notApplicable, isDemo: Bool = false
     ) {
         let pasteboard = SystemPasteboard()
         let diagnostics = DiagnosticsCenter()
         diagnostics.storeStatus = storeStatus
+        diagnostics.encryptionStatus = encryption
         let monitor = ClipboardMonitor(pasteboard: pasteboard, policy: { settings.capturePolicy })
         let writer = PasteboardWriter(pasteboard: pasteboard, monitor: monitor)
         let coordinator = CaptureCoordinator(repository: repository)
@@ -92,12 +94,13 @@ final class AppEnvironment {
         do {
             let location = try StorageLocation.applicationSupport()
             let (container, status) = try ModelContainerFactory.makeContainerRecoveringIfNeeded(at: location.storeURL)
+            let (cipher, encryption) = loadCipher(from: KeychainKeyStore())
             let repository = ClipboardRepository(
                 container: container,
                 blobs: try BlobStore(directory: location.blobsDirectory),
                 thumbnails: try BlobStore(directory: location.thumbnailsDirectory),
-                storeURL: location.storeURL)
-            return AppEnvironment(settings: settings, repository: repository, storeStatus: status)
+                storeURL: location.storeURL, cipher: cipher)
+            return AppEnvironment(settings: settings, repository: repository, storeStatus: status, encryption: encryption)
         } catch {
             Log.storage.fault("Persistent storage unavailable, using memory: \(String(describing: error), privacy: .public)")
             do {
@@ -112,6 +115,17 @@ final class AppEnvironment {
             } catch {
                 fatalError("Unable to create any storage: \(error)")
             }
+        }
+    }
+
+    /// The payload cipher, or why there is none. Without a key ClipStack keeps working and stores
+    /// new payloads unencrypted; Settings › Privacy shows the reason.
+    static func loadCipher(from keys: StorageKeyProviding) -> (PayloadCipher?, DiagnosticsCenter.EncryptionStatus) {
+        do {
+            return (PayloadCipher(masterKey: try keys.loadOrCreateKey()), .enabled)
+        } catch {
+            Log.storage.error("Encryption key unavailable: \(String(describing: error), privacy: .public)")
+            return (nil, .unavailable(String(describing: error)))
         }
     }
 
@@ -192,6 +206,12 @@ final class AppEnvironment {
             guard let self else { return }
             panelModel.historyDidChange(isVisible: panel.isVisible)
         }
+        power.onSleep = { [weak self] in
+            self?.prepareForSleep()
+        }
+        power.onWake = { [weak self] in
+            self?.resumeAfterWake()
+        }
         settings.onChange = { [weak self] change in
             guard let self else { return }
             switch change {
@@ -221,6 +241,7 @@ final class AppEnvironment {
             monitor.start(interval: settings.pollingInterval)
             retention.start()
             registerHotkey()
+            power.start()
         }
         panel.prepare()
         Task {
@@ -230,6 +251,7 @@ final class AppEnvironment {
             } catch {
                 Log.storage.error("Maintenance failed: \(String(describing: error), privacy: .public)")
             }
+            await encryptExistingHistory()
             do {
                 let removed = try await repository.sweepOrphanedFiles()
                 if removed > 0 { Log.storage.info("Removed \(removed, privacy: .public) orphaned files") }
@@ -243,7 +265,46 @@ final class AppEnvironment {
         Log.app.info("\(Brand.displayName, privacy: .public) \(Brand.version, privacy: .public) started")
     }
 
+    /// Encrypts payloads stored before encryption existed (or while the key was unavailable).
+    /// Runs in the background in small batches; capture keeps working meanwhile.
+    private func encryptExistingHistory() async {
+        guard repository.encryptsPayloads else { return }
+        do {
+            let pending = try await repository.pendingEncryptionCount()
+            diagnostics.pendingEncryption = pending
+            guard pending > 0 else { return }
+            let start = ContinuousClock.now
+            let encrypted = try await repository.encryptPendingPayloads()
+            diagnostics.pendingEncryption = try await repository.pendingEncryptionCount()
+            Log.storage.info(
+                "Encrypted \(encrypted, privacy: .public) existing payloads in \(DiagnosticsCenter.milliseconds(ContinuousClock.now - start), privacy: .public) ms"
+            )
+        } catch {
+            diagnostics.recordStorageError(error)
+            Log.storage.error("Encrypting existing history failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    // MARK: Sleep and wake
+
+    /// Before sleep: no polling or recognition while asleep, and the panel is not left open.
+    func prepareForSleep() {
+        monitor.stop()
+        recognition.cancel()
+        panel.hide()
+    }
+
+    /// After wake: resume, check the clipboard once immediately, and catch up on retention and OCR.
+    func resumeAfterWake() {
+        guard !isDemo else { return }
+        monitor.start(interval: settings.pollingInterval)
+        monitor.poll()
+        retention.scheduleSoon()
+        if settings.recognizeText { recognition.schedule() }
+    }
+
     func stop() {
+        power.stop()
         monitor.stop()
         retention.stop()
         hotkeys.unregisterAll()
@@ -273,7 +334,8 @@ final class AppEnvironment {
                     items, plainText: mode == .plainText, target: target, autoPaste: settings.autoPaste)
             } catch {
                 Log.app.error("Paste failed to load item: \(String(describing: error), privacy: .public)")
-                outcome = .failed
+                reportUnreadable(error)
+                return
             }
             if outcome != .failed {
                 try? await repository.touch(id: item.id)
@@ -281,6 +343,22 @@ final class AppEnvironment {
             }
             handle(outcome)
         }
+    }
+
+    /// An item could not be loaded: explain why without showing content, and count it in diagnostics.
+    private func reportUnreadable(_ error: Error) {
+        let unreadable = error is ClipboardRepository.PayloadError
+        diagnostics.recordStorageError(error, unreadable: unreadable)
+        let message: String
+        switch error {
+        case ClipboardRepository.PayloadError.keyUnavailable:
+            message = "Can't read this item: the encryption key is unavailable"
+        case ClipboardRepository.PayloadError.damaged, ClipboardRepository.PayloadError.missing:
+            message = "This item's stored data is damaged; delete it with ⌘⌫"
+        default:
+            message = "Couldn't load this item"
+        }
+        toast.show(message, symbol: "exclamationmark.triangle")
     }
 
     private func handle(_ outcome: PasteService.Outcome, note: String? = nil) {
@@ -387,8 +465,14 @@ final class AppEnvironment {
                 $0.bundleIdentifier == Bundle.main.bundleIdentifier ? nil : ApplicationPasteTarget(application: $0)
             }
         Task {
-            guard let items = try? await repository.pasteboardItems(for: entry.itemID) else {
+            let items: [[PasteboardRepresentation]]
+            do {
+                items = try await repository.pasteboardItems(for: entry.itemID)
+            } catch ClipboardRepository.RepositoryError.itemNotFound {
                 toast.show("Queued item \(number) no longer exists", symbol: "exclamationmark.triangle")
+                return
+            } catch {
+                reportUnreadable(error)
                 return
             }
             let outcome = await pasteService.paste(items, plainText: false, target: target, autoPaste: settings.autoPaste)

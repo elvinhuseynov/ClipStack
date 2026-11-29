@@ -84,7 +84,7 @@ The hotkey will use Carbon `RegisterEventHotKey`. It needs no permission, has no
 
 The panel will be a `.nonactivatingPanel` that can become key (`canBecomeKey` overridden), with `.canJoinAllSpaces` and `.fullScreenAuxiliary`. The previously active app stays frontmost, so pasting means writing to the pasteboard and posting ⌘V, with no fragile focus restoration. This is how Spotlight and Raycast behave.
 
-## D14. Encryption at rest: deferred to M6, design prepared
+## D14. Encryption at rest: deferred to M6, design prepared (superseded by D37)
 
 The planned approach:
 - AES-GCM (CryptoKit) with a key stored in the Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`).
@@ -254,3 +254,54 @@ ICU syntax matches what most developers know, supports capture groups and `$1` r
 ## D36. Snippet types are a stored category (schema V4)
 
 Commands, SQL and prompts are snippets with a category (`snippetCategoryRaw`), not built-in collections: they cannot be renamed or deleted by accident, they combine with collections, and `is:command` style search works through the same predicate. Command and SQL snippets are stored as code with a fixed language, so they are monospaced and highlighted everywhere. Migration V3 → V4 is lightweight; existing snippets become Text snippets.
+
+## D37. Encryption at rest: payloads sealed, search index readable (M6)
+
+**Options considered:**
+
+| Option | Verdict |
+|---|---|
+| Encrypt the whole SQLite file (SQLCipher) | Not possible with SwiftData/Core Data without replacing the persistence layer |
+| Encrypt everything, including previews and search text, and search in memory | 10k items × up to 50k characters does not fit the 100 MB memory target, and it would slow the panel's first page and search (now 16–25 ms) |
+| Rely on FileVault only | Leaves screenshots and full content readable to any process running as the user and in copies of the folder |
+| **Encrypt payloads and thumbnails; keep preview/search text readable (chosen)** | Protects images, screenshots, rich content and long texts; keeps search instant |
+
+**Design:**
+- AES-256-GCM (CryptoKit) with a 6-byte versioned header authenticated as associated data.
+- LZFSE compression before encryption when it saves at least 10%.
+- HKDF-derived subkeys for encryption and HMAC file naming.
+- Schema V5 flags (`isSealed`, `thumbnailSealed`) make the format explicit rather than sniffed.
+- Existing history is encrypted in background batches, then the store is compacted with `VACUUM` at the next launch (it can't run while SwiftData has the store open).
+
+**Key storage:** the master key is a login-Keychain generic password (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, not synchronisable). The data-protection keychain would need a provisioning profile, which personal builds don't have. Only "item not found" creates a new key. Any other Keychain error leaves encryption off for that session, so a temporarily locked Keychain can never make existing data unreadable.
+
+**Trade-off, stated in PRIVACY.md and Settings:** for text items most of the content also exists in the readable search index.
+
+## D38. Image storage optimisation is lossless (M6)
+
+Original representations are kept byte for byte, so pasting back gives exactly what was copied. The saving comes from compressing each payload before encryption. Uncompressed TIFF, which many apps put on the clipboard next to or instead of PNG, compresses dramatically: a 4.3 MB screenshot-like TIFF is stored as 16 KB. PNG and JPEG are already compressed and stored as they are. Images are still deduplicated by content. Dropping the TIFF when a PNG is also present was rejected because some apps only accept TIFF.
+
+## D39. Sleep and wake (M6)
+
+On `NSWorkspace.willSleepNotification`: stop polling, cancel background OCR and close the panel. On `didWakeNotification`: restart polling, poll once immediately (Universal Clipboard can change the clipboard during sleep), and schedule retention and OCR. Carbon hotkeys and the SwiftData store need nothing; the paste queue is kept.
+
+## D40. Error handling: report, never crash, never show content (M6)
+
+- Storage errors carry only their type, or a fixed description such as "The disk is full".
+- An unreadable item (damaged, missing or undecryptable data) gives a specific toast and a message in the preview, and can still be found and deleted.
+- Text recognition marks unreadable images as skipped instead of retrying them forever.
+- A store that can't be opened is moved aside (existing behaviour, now also tested with a truncated file and a garbage write-ahead log).
+- Counts of unreadable items and the last storage error appear in Settings › Advanced › Diagnostics.
+
+## D41. Release builds are stripped and not debuggable (M6)
+
+Release builds:
+- strip symbols (the dSYM keeps them), which takes the app from 15 MB to 5.8 MB, universal;
+- don't receive the `get-task-allow` entitlement that development signing injects;
+- keep the Hardened Runtime and stay unsandboxed (D3).
+
+Packaging produces `dist/ClipStack.app`, a zip and a drag-to-Applications disk image.
+
+## D42. Distribution without a paid membership (M6)
+
+With an Apple Development certificate (free Apple ID) or ad-hoc signing, the app runs on the Mac that built it. Locally built files carry no quarantine flag, so Gatekeeper doesn't check them. On another Mac, Gatekeeper rejects it (`spctl` says "rejected"), and users must allow it under Privacy & Security › Open Anyway. Public distribution needs a Developer ID certificate and notarization; DISTRIBUTION.md lists the steps. Nothing in the code depends on the signing type, except that TCC and Keychain approvals follow the signing identity.
