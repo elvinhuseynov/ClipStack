@@ -99,6 +99,7 @@ macOS asks before an app reads the clipboard. The first time ClipStack records a
 | `Scripts/verify.sh` | Lint, warning-free Debug + Release builds, tests |
 | `Scripts/run.sh [Debug\|Release]` | Build and (re)launch the app |
 | `Scripts/package.sh` | Release build: `dist/ClipStack.app`, a zip and a `.dmg` |
+| `Scripts/release-site.sh` | Build a tester release into `website/downloads/` and update the version, size and checksum on the download page |
 | `Scripts/uninstall.sh [--dry-run] [--keep-data]` | Remove the app, history, Keychain key, settings and permissions, asking before each step |
 | `swift Scripts/make-icon.swift` | Redraw the app icon into the asset catalog |
 | `Scripts/setup-signing.sh [--ad-hoc]` | Create or remove the gitignored `Config/Local.xcconfig` signing override |
@@ -110,6 +111,8 @@ Scripts/setup-signing.sh   # once
 Scripts/package.sh         # dist/ClipStack.app, .zip and a drag-to-Applications .dmg
 Scripts/uninstall.sh       # asks before each step; --dry-run to preview, --keep-data to keep history
 ```
+
+**Tester download page.** `website/` is a static page (no scripts, cookies or analytics) deployed by Netlify from this repository (`netlify.toml`). To publish a new tester build, run `Scripts/release-site.sh`, then commit `website/` and push.
 
 [INSTALL.md](Documentation/INSTALL.md) covers first launch, updates, where data lives and manual uninstall. [DISTRIBUTION.md](Documentation/DISTRIBUTION.md) covers what a public release would need (Developer ID, notarization).
 

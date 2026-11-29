@@ -14,6 +14,14 @@ ClipStack is built for personal installation (INSTALL.md). This document lists w
 | Gatekeeper on other Macs | Rejected; needs Open Anyway |
 | Updates | Rebuild and replace |
 
+## Tester download site (current)
+
+`website/` holds a static download page with the latest tester `.dmg` (`website/downloads/ClipStack.dmg`), its SHA-256, and step-by-step "Open Anyway" instructions for a build that isn't notarized.
+- Netlify serves it (`netlify.toml`: publish `website/`, no build step, strict security headers, and redeploys only when `website/` changes).
+- `Scripts/release-site.sh` builds the release and updates the page.
+- The page and the `.dmg` are public; the source repository stays private.
+- Switching to Option A only changes how the `.dmg` is signed; the site stays the same.
+
 ## Option A: direct download (Developer ID)
 
 1. **Apple Developer Program** membership (paid, yearly).

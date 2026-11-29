@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClipStack — a private clipboard manager for Mac (beta)</title>
+  <meta name="description" content="ClipStack keeps everything you copy on your Mac, searchable and one shortcut away. Offline, encrypted, no account. Free beta for testers.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" type="image/png" href="assets/favicon-64.png">
+  <link rel="apple-touch-icon" href="assets/icon-256.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="beta-banner">Beta for testers — this build is not yet notarized by Apple, so macOS needs one extra step to open it. <a href="#install">See how</a>.</div>
+
+  <header class="hero">
+    <img class="hero-icon" src="assets/icon-256.png" width="128" height="128" alt="ClipStack app icon">
+    <h1>ClipStack</h1>
+    <p class="tagline">Everything you copy, one shortcut away.<br>Private by design: it never leaves your Mac.</p>
+    <div class="cta">
+      <a class="button primary" href="downloads/ClipStack.dmg" download>
+        Download for Mac
+        <span class="button-detail">Beta <span data-release="version">0.1.0</span> · <span data-release="size">3.1 MB</span></span>
+      </a>
+      <p class="requirements">macOS 14 Sonoma or later · Apple silicon and Intel · free</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="showcase">
+      <picture>
+        <source srcset="assets/panel-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="assets/panel-light.png" width="1600" height="416" alt="The ClipStack panel: a row of cards showing recent text, JSON, a colour, a link, a screenshot and Swift code, with filters and keyboard hints.">
+      </picture>
+      <p class="caption">Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> anywhere. Pick with the arrow keys, press <kbd>⏎</kbd>, and it's pasted.</p>
+    </section>
+
+    <section class="features">
+      <h2>Made for the way you copy</h2>
+      <div class="grid">
+        <article>
+          <h3>Find anything</h3>
+          <p>Search text, titles and even words inside screenshots. Filter with <code>app:safari</code>, <code>type:image</code> or <code>after:yesterday</code>.</p>
+        </article>
+        <article>
+          <h3>Pins that stay</h3>
+          <p>Pin what you reuse, give it a title, reorder it, and paste pins 1–9 with <kbd>⌘</kbd><kbd>1</kbd>…<kbd>9</kbd>. Pinned items never expire.</p>
+        </article>
+        <article>
+          <h3>Collections and snippets</h3>
+          <p>Group items into collections, write your own snippets, and save commands, SQL and AI prompts with fill-in placeholders.</p>
+        </article>
+        <article>
+          <h3>Paste several at once</h3>
+          <p>Select a few cards and paste them together, or queue them and paste one by one with a shortcut.</p>
+        </article>
+        <article>
+          <h3>Text in images</h3>
+          <p>Screenshots become searchable: text is recognised on your Mac with Apple's Vision framework, offline.</p>
+        </article>
+        <article>
+          <h3>Developer tools</h3>
+          <p>Validate and format JSON, compare two texts, test regular expressions and search your history with them.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="screens">
+      <figure>
+        <img src="assets/devtools.png" width="1600" height="1081" loading="lazy" alt="Developer Tools window formatting a JSON document with syntax colours and a Valid JSON status.">
+        <figcaption>Developer Tools: JSON validation with exact error positions, formatting that keeps key order.</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/library.png" width="1600" height="1081" loading="lazy" alt="Library of saved snippets: an email signature, shell commands, a SQL query and an AI prompt.">
+        <figcaption>Library: commands, SQL and prompts you use every day.</figcaption>
+      </figure>
+    </section>
+
+    <section class="privacy" id="privacy">
+      <h2>Private by design</h2>
+      <ul class="checks">
+        <li><strong>No network.</strong> ClipStack makes no internet connections: no account, no sync, no analytics, no crash reporting.</li>
+        <li><strong>Encrypted on disk.</strong> Copied content, images and thumbnails are encrypted (AES-256-GCM) with a key kept in your Keychain. Previews and search text stay readable to ClipStack so search is instant; FileVault protects them.</li>
+        <li><strong>Skips secrets.</strong> Password managers and copies marked as confidential are never recorded, and text that looks like a key, token or card number is dropped.</li>
+        <li><strong>You're in control.</strong> Pause recording, exclude apps, set how long history is kept, or clear it at any time.</li>
+      </ul>
+      <p class="fine">This website uses no cookies, scripts or analytics. Like any web host, Netlify may keep standard server logs of requests.</p>
+    </section>
+
+    <section class="install" id="install">
+      <h2>Install the beta</h2>
+      <p>This tester build isn't notarized by Apple yet, so macOS asks you to confirm the first time you open it. You only do this once.</p>
+      <ol class="steps">
+        <li>
+          <h3>Download and copy</h3>
+          <p>Open <strong>ClipStack.dmg</strong> and drag <strong>ClipStack</strong> onto <strong>Applications</strong>.</p>
+        </li>
+        <li>
+          <h3>Try to open it</h3>
+          <p>Double-click ClipStack in Applications. macOS says <em>“ClipStack” Not Opened</em>. Click <strong>Done</strong>.</p>
+        </li>
+        <li>
+          <h3>Allow it</h3>
+          <p>Open <strong>System Settings › Privacy &amp; Security</strong>, scroll down to <em>“ClipStack” was blocked to protect your Mac</em>, click <strong>Open Anyway</strong>, then <strong>Open Anyway</strong> again and enter your password.</p>
+          <p class="fine">On macOS 14 Sonoma you can instead Control-click ClipStack in Applications, choose <strong>Open</strong>, then <strong>Open</strong>.</p>
+        </li>
+        <li>
+          <h3>Start copying</h3>
+          <p>ClipStack lives in the menu bar. Copy something, then press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd>. When macOS asks whether ClipStack may paste from other apps, choose <strong>Allow</strong>. To have ClipStack paste for you, allow it under Accessibility when asked; otherwise it copies and you press <kbd>⌘</kbd><kbd>V</kbd>.</p>
+        </li>
+      </ol>
+      <details>
+        <summary>Verify the download</summary>
+        <p>In Terminal, run <code>shasum -a 256 ~/Downloads/ClipStack.dmg</code>. It should print:</p>
+        <p><code class="hash" data-release="sha256">76a22ba2b9a2b667809630bb915d812c93da0e3ad4778383e8fe0886d8e3b0e2</code></p>
+      </details>
+      <details>
+        <summary>Uninstall</summary>
+        <p>Quit ClipStack from its menu bar icon and move it to the Trash. To also delete your history, remove <code>~/Library/Application Support/app.clipstack.ClipStack</code>, the Keychain item “ClipStack history encryption key” and, if you like, ClipStack's entries in System Settings › Privacy &amp; Security.</p>
+      </details>
+    </section>
+
+    <section class="feedback">
+      <h2>You're a tester — thank you</h2>
+      <p>Tell us what works and what doesn't: which apps you copied from, what you expected, and your macOS version. Settings › Advanced › <strong>Copy Diagnostics</strong> gives a report with counts and settings only — never your clipboard content.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>ClipStack beta <span data-release="version">0.1.0</span> · released <span data-release="date">2026-11-29</span></p>
+    <p class="fine">Mac and macOS are trademarks of Apple Inc. ClipStack is not affiliated with Apple.</p>
+  </footer>
+</body>
+</html>

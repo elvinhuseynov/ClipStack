@@ -1,0 +1,24 @@
+# Netlify: publishes the static tester site in website/ (no build step; the app itself is built on a Mac
+# with Scripts/release-site.sh, which copies the .dmg into website/downloads/).
+[build]
+  base = "."
+  publish = "website"
+  command = ""
+
+# Only redeploy when the site changed, not for app source changes.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- website netlify.toml"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    Referrer-Policy = "no-referrer"
+    X-Content-Type-Options = "nosniff"
+    Permissions-Policy = "interest-cohort=(), camera=(), microphone=(), geolocation=()"
+
+[[headers]]
+  for = "/downloads/*"
+  [headers.values]
+    Content-Type = "application/x-apple-diskimage"
+    Content-Disposition = "attachment; filename=\"ClipStack.dmg\""
+    Cache-Control = "no-cache"
