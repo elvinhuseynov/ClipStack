@@ -32,6 +32,8 @@ final class AppEnvironment {
     @ObservationIgnored private let toast = ToastPresenter()
     @ObservationIgnored let recognition: RecognitionScheduler
     @ObservationIgnored private lazy var snippetEditor = SnippetEditorController()
+    @ObservationIgnored let devToolsModel: DevToolsModel
+    @ObservationIgnored private lazy var devTools = DevToolsWindowController(model: devToolsModel)
     @ObservationIgnored private lazy var settingsWindow = SettingsWindowController(environment: self)
     /// Demo mode (DEBUG): sample data in memory; the clipboard is never monitored.
     @ObservationIgnored let isDemo: Bool
@@ -71,7 +73,9 @@ final class AppEnvironment {
         self.accessStatus = pasteboard.accessStatus
         self.isDemo = isDemo
         let panelModel = PanelViewModel(repository: repository)
+        panelModel.developerToolsEnabled = settings.developerToolsEnabled
         self.panelModel = panelModel
+        self.devToolsModel = DevToolsModel(repository: repository)
         self.panel = PanelController(model: panelModel, settings: settings)
         self.pasteService = PasteService(writer: writer)
         self.recognition = RecognitionScheduler(
@@ -166,6 +170,21 @@ final class AppEnvironment {
         panelModel.onEdit = { [weak self] item in
             self?.edit(item)
         }
+        panelModel.onInspect = { [weak self] item in
+            self?.inspect(item)
+        }
+        panelModel.onCompare = { [weak self] first, second in
+            self?.compare(first, second)
+        }
+        devToolsModel.onCopy = { [weak self] text, message in
+            self?.copyText(text, message: message)
+        }
+        devToolsModel.onEdit = { [weak self] item in
+            self?.edit(item)
+        }
+        devToolsModel.onNewSnippet = { [weak self] category, text in
+            self?.newSnippet(category: category, text: text)
+        }
         panel.onCopyRecognizedText = { [weak self] text in
             self?.copyText(text, message: "Recognized text copied")
         }
@@ -186,6 +205,8 @@ final class AppEnvironment {
                 registerHotkey()
             case .recognition:
                 if settings.recognizeText { recognition.schedule() } else { recognition.cancel() }
+            case .developerTools:
+                panelModel.developerToolsEnabled = settings.developerToolsEnabled
             case .monitoring, .capture, .menuBarIcon, .panel, .paste:
                 break
             }
@@ -387,12 +408,14 @@ final class AppEnvironment {
 
     // MARK: Snippets
 
-    func newSnippet() {
+    func newSnippet(category: SnippetCategory = .text, text: String? = nil) {
+        // A snippet created from the panel while a collection is shown goes into that collection.
+        let fromPanel = panel.isVisible
         panel.hide()
         Task {
             let collections = (try? await repository.collections()) ?? []
-            var draft = SnippetDraft()
-            if case .collection(let id) = panelModel.scope { draft.collectionID = id }
+            var draft = SnippetDraft(text: text ?? "", category: category)
+            if case .collection(let id) = panelModel.scope, fromPanel { draft.collectionID = id }
             snippetEditor.open(draft, collections: collections) { draft in
                 await self.saveSnippet(draft)
             }
@@ -406,7 +429,8 @@ final class AppEnvironment {
             let collections = (try? await repository.collections()) ?? []
             let draft = SnippetDraft(
                 title: item.customTitle ?? "", text: detail.fullText ?? item.previewText, collectionID: nil,
-                editingID: item.id, hadRichText: item.hasRichText)
+                editingID: item.id, hadRichText: item.hasRichText, category: item.snippetCategory ?? .text,
+                allowsCategory: item.isSnippet)
             snippetEditor.open(draft, collections: collections) { draft in
                 await self.saveSnippet(draft)
             }
@@ -429,16 +453,36 @@ final class AppEnvironment {
         }
         do {
             try await repository.saveSnippet(
-                record, title: draft.title, collectionID: draft.collectionID, replacing: draft.editingID)
+                record, title: draft.title, category: draft.category, collectionID: draft.collectionID,
+                replacing: draft.editingID)
             history.scheduleRefresh()
             panelModel.historyDidChange(isVisible: panel.isVisible)
-            toast.show(draft.editingID == nil ? "Snippet saved and pinned" : "Saved", symbol: "checkmark.circle")
+            devToolsModel.reloadLibrary()
+            let noun = draft.category == .text ? "Snippet" : draft.category.displayName
+            toast.show(draft.editingID == nil ? "\(noun) saved and pinned" : "Saved", symbol: "checkmark.circle")
             return true
         } catch {
             Log.storage.error("Saving snippet failed: \(String(describing: error), privacy: .public)")
             toast.show("Couldn't save the snippet", symbol: "exclamationmark.triangle")
             return false
         }
+    }
+
+    // MARK: Developer tools
+
+    func showDevTools(tool: DevTool? = nil) {
+        panel.hide()
+        devTools.show(tool: tool)
+    }
+
+    func inspect(_ item: ClipboardItemSummary) {
+        showDevTools(tool: .inspect)
+        Task { await devToolsModel.inspect(item) }
+    }
+
+    func compare(_ first: ClipboardItemSummary, _ second: ClipboardItemSummary) {
+        showDevTools(tool: .compare)
+        Task { await devToolsModel.compare(first, second) }
     }
 
     /// Collections were created, renamed, reordered or deleted outside the panel (Settings).

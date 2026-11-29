@@ -57,6 +57,10 @@ Files are stored as **file paths only**; their contents are never copied.
 
 **The paste queue** lives in memory only and is never written to disk.
 
+## Developer tools
+
+The developer tools (M5) work entirely on this Mac: JSON parsing, diffing, regex matching and highlighting never use the network. "Paste from Clipboard" buttons read the clipboard only when you click them. Text you type into the tools is not saved unless you choose Save as Snippet. Copying a result does not add it to history.
+
 ## Deleting data
 
 - **Individual item.** ⌘⌫ in the panel, or the card's context menu. A pinned item needs a second ⌘⌫.

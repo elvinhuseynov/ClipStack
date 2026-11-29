@@ -122,3 +122,14 @@ Toasts are a material capsule near the bottom of the active display, 13 pt mediu
 | Recognised text | A `text.viewfinder` glyph in the image card footer |
 | Inline "new collection" field | A material capsule with an accent border, floating over the card strip |
 | Preview window | Same material and radius as the panel, 760 × up to 520 pt, above (or below) the panel. The header shows the title and a metadata line; the body depends on the kind. Text shows character, word and line counts. |
+
+## Milestone 5 additions
+
+| Element | Treatment |
+|---|---|
+| Syntax colours | `SyntaxTheme`: keyword `systemPink`, string `systemRed`, number and literal `systemPurple`, comment `secondaryLabelColor`, type `systemTeal`, call and tag `systemBlue`, key and attribute `systemOrange`, variable `systemGreen`. System colours, so both appearances work. Used in code cards, the preview and every Developer Tools editor. |
+| Developer Tools window | Standard titled window, 980 × 640 pt (minimum 760 × 480), sidebar with the four tools (symbol, title, subtitle). Each tool starts with a header (accent symbol, title, subtitle, actions on the right). Editors are monospaced 12 pt on `textBackgroundColor` with a 6 pt radius and separator border. |
+| Status line | Valid JSON: green check plus key/array/depth summary; duplicate keys in orange; errors in red with line and column, clickable to select the position. Never colour alone. |
+| Diff rows | Old and new line numbers, a `+` / `−` marker, monospaced text; inserted rows tinted green 14%, deleted rows red 12%. Rows span the full width. |
+| Regex matches | `findHighlightColor` at 45% behind each match; the match list shows capture groups as `$1 = …`. |
+| Snippet types | Command `terminal`, SQL `cylinder.split.1x2`, Prompt `text.bubble`, Text `square.and.pencil`. The card header and preview show the type instead of a source app. |

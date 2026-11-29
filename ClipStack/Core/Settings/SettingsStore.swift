@@ -14,6 +14,7 @@ final class SettingsStore {
         case hotkey
         case paste
         case recognition
+        case developerTools
         case monitoring
         case pollingInterval
         case capture
@@ -31,6 +32,7 @@ final class SettingsStore {
         static let autoPaste = true
         static let queueHotkey = Hotkey.queueNextDefault
         static let recognizeText = true
+        static let developerTools = true
         static let duplicateHandling = DuplicateHandling.moveToTop
         static let sensitiveDetection = true
         static let pollingInterval: TimeInterval = 0.5
@@ -53,6 +55,7 @@ final class SettingsStore {
         static let autoPaste = prefix + "autoPaste"
         static let queueHotkey = prefix + "queueHotkey"
         static let recognizeText = prefix + "recognizeText"
+        static let developerTools = prefix + "developerTools"
         static let hasPromptedForAccessibility = prefix + "hasPromptedForAccessibility"
         static let duplicateHandling = prefix + "duplicateHandling"
         static let excludedApplications = prefix + "excludedApplications"
@@ -62,7 +65,7 @@ final class SettingsStore {
 
         static let all = [
             showMenuBarIcon, maxItems, maxStorageMB, retention, duplicateHandling, panelPosition, appearance, panelHotkey,
-            autoPaste,
+            autoPaste, queueHotkey, recognizeText, developerTools,
             excludedApplications, sensitiveDetection, isMonitoringPaused, pollingInterval,
         ]
     }
@@ -104,6 +107,10 @@ final class SettingsStore {
     /// Recognise text in copied images (on-device) so they can be found by search.
     var recognizeText: Bool {
         didSet { store(recognizeText, Key.recognizeText, .recognition) }
+    }
+    /// Show Developer Tools (JSON, compare, regex, command/SQL/prompt library) in menus and the panel's context menu.
+    var developerToolsEnabled: Bool {
+        didSet { store(developerToolsEnabled, Key.developerTools, .developerTools) }
     }
     /// The Accessibility prompt is shown automatically at most once; afterwards only from Settings.
     var hasPromptedForAccessibility: Bool {
@@ -166,6 +173,7 @@ final class SettingsStore {
             queueHotkey = Defaults.queueHotkey
         }
         recognizeText = defaults.object(forKey: Key.recognizeText) as? Bool ?? Defaults.recognizeText
+        developerToolsEnabled = defaults.object(forKey: Key.developerTools) as? Bool ?? Defaults.developerTools
         hasPromptedForAccessibility = defaults.bool(forKey: Key.hasPromptedForAccessibility)
         isMonitoringPaused = defaults.object(forKey: Key.isMonitoringPaused) as? Bool ?? false
         let interval = defaults.object(forKey: Key.pollingInterval) as? Double ?? Defaults.pollingInterval
@@ -221,6 +229,7 @@ final class SettingsStore {
         autoPaste = Defaults.autoPaste
         queueHotkey = Defaults.queueHotkey
         recognizeText = Defaults.recognizeText
+        developerToolsEnabled = Defaults.developerTools
         duplicateHandling = Defaults.duplicateHandling
         excludedApplications = DefaultExclusions.applications
         sensitiveDetectionEnabled = Defaults.sensitiveDetection

@@ -1,5 +1,45 @@
 # Progress
 
+## 2026-11-29: Milestone 5, developer tools
+
+### Done
+- **Developer Tools window** (menu bar › Developer Tools…, ⌘T / ⌘D from the panel, Settings › General): four tools in a sidebar, kept out of the panel.
+- **Inspect & Format:**
+  - Live JSON validation with line, column and a plain-language message; clicking the message selects the position.
+  - Format (2 spaces, 4 spaces, tabs) and minify that keep key order and number spelling; optional sorted keys; duplicate-key warning; key, array and depth summary.
+  - Automatic or manual highlighting for 14 languages; character, word, line, byte and longest-line counts.
+  - Copy the output, use it as input, or save it as a snippet.
+- **Compare:** line diff (Myers) of two texts or two history items (older on the left), ignore whitespace or case, swap, +/− counts, line numbers on both sides.
+- **Regex:** test text with highlighted matches, capture groups and `$1` replacement; or search the full text of the whole history (newest first, cancellable). Invalid patterns get specific messages, and each text is time-limited.
+- **Library:** snippets by type (Text, Commands, SQL, Prompts) with search, highlighting, Edit and Copy. Prompts with `{{placeholders}}` get a field per placeholder; Copy fills them in.
+- **Snippet types:** the snippet editor has a Type picker and a highlighted plain-text editor (no smart quotes). Commands and SQL are stored as code. Search tokens `is:snippet`, `is:command`, `is:sql`, `is:prompt`.
+- **Highlighting everywhere:** code cards in the panel and the ⌘Y preview.
+- **Schema V4** (snippet category) with a lightweight migration.
+
+### Verification
+- `Scripts/verify.sh` passed: lint, warning-free Debug and Release builds, **211/211 tests** (39 new). Three consecutive clean runs.
+- **Visual checks** (demo mode): all four tools, highlighted code cards, the snippet editor. Two layout fixes came out of them: the diff result was centred instead of top-left, and the snippet editor's counts wrapped.
+- **Live app:** history backed up to `Backup-pre-v4-20261129-220842`, then the Release build relaunched. The V3 store migrated without recovery.
+
+### Measurements
+
+| Metric | Result |
+|---|---|
+| Idle CPU (60 s, live Release) | **0.07%** |
+| Memory footprint after launch | **26 MB** |
+| First panel page / search + count (10k items) | 20 ms / 22–28 ms |
+| Diff of two 20,000-line texts | under 2 s (test bound) |
+| Highlighting 10,000 lines of Swift | under 1 s (test bound) |
+
+### Not verified automatically
+TESTING.md rows 36–42: Developer Tools with your real clipboard content, ⌘T / ⌘D from the panel, prompt filling and pasting, and hiding the feature.
+
+### Known limitations
+- Highlighting is lexical: unusual syntax may be coloured imperfectly. Texts over 200,000 characters are not highlighted.
+- The diff is line-based; changes within a line are shown as a removed and an added line. Very different large texts (edit distance over 2,000 lines) are shown as a block replacement.
+- History regex search reads every text item, so it takes longer with very large histories; it stops at 200 results.
+- JSON only (no JSON5, comments or YAML).
+
 ## 2026-11-27: Milestone 4, productivity
 
 ### Done

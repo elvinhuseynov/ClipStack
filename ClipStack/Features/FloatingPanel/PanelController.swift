@@ -233,6 +233,8 @@ final class PanelController: NSObject, NSWindowDelegate {
         case "n": model.newSnippet()
         case "e": model.editSelected()
         case "j": model.queueSelected(startNow: false)
+        case "t" where model.developerToolsEnabled: model.inspectSelected()
+        case "d" where model.developerToolsEnabled: model.compareSelected()
         case ",":
             model.onOpenSettings?()
         default: return false

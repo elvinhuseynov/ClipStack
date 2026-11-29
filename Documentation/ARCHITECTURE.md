@@ -18,11 +18,13 @@ ClipStack/
     Paste/             PasteService, PasteQueue, Accessibility, secure input, keyboard-layout lookup
     Recognition/       TextRecognizer (Vision OCR) and RecognitionScheduler
     System/            Launch at login (SMAppService)
-  Models/              SwiftData schemas V1, V2 (frozen) and V3 (current), migration plan, Sendable values
+    DevTools/          JSONTool, TextDiff (Myers), RegexPattern, PromptTemplate, TextStatistics, SyntaxHighlighter: pure, Sendable
+  Models/              SwiftData schemas V1–V3 (frozen) and V4 (current), migration plan, SnippetCategory, Sendable values
   Features/
     FloatingPanel/     FloatingPanel (NSPanel), PanelController, PanelViewModel, PanelLayout, views
     Preview/           Expanded preview window (⌘Y) and its views
-    Snippets/          Snippet editor window
+    Snippets/          Snippet editor window (type picker, highlighted editor)
+    DevTools/          Developer Tools window: DevToolsModel and the Inspect, Compare, Regex and Library views
     MenuBar/           Menu bar icon and menu (open panel, pinned, recent)
     History/           HistoryStore — main-actor view of history for menus
     Settings/          AppKit-hosted settings window with SwiftUI panes, shortcut recorder
@@ -113,6 +115,9 @@ RecognitionScheduler.schedule() (after image captures, at launch, when re-enable
 | `RecognitionScheduler` / `TextRecognizer` | `@MainActor` / static | Background OCR of pending images, one at a time |
 | `PreviewController` | `@MainActor` | Non-key preview window beside the panel |
 | `SnippetEditorController` | `@MainActor` | Window for writing snippets and editing item text |
+| `DevToolsWindowController` / `DevToolsModel` | `@MainActor` (+ detached work) | Developer Tools window; parsing, diffing and matching run off the main thread with debouncing |
+| `JSONTool`, `TextDiff`, `RegexPattern`, `SyntaxHighlighter`, `PromptTemplate`, `TextStatistics` | `Sendable` / static | Pure developer-tool logic, unit-tested without UI |
+| `CodeTextView` | SwiftUI ⇄ `NSTextView` | Plain-text code editor with syntax colours and match highlights (no smart substitutions) |
 | `PasteService` | `@MainActor` | Clipboard write, then optional ⌘V into the target app; copy-only fallbacks |
 | `LaunchAtLogin`, `AccessibilityPermission`, `KeyboardLayout`, `SecureInput` | static | Thin wrappers over system APIs |
 | `AppEnvironment` | `@MainActor` | Composition root: builds and wires everything; not created under XCTest; demo variant in DEBUG |

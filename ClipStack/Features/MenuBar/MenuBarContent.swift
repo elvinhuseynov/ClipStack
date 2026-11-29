@@ -25,6 +25,9 @@ struct MenuBarContent: View {
         Button("Open Clipboard Panel") { environment.showPanel() }
             .modifier(HotkeyDisplay(hotkey: settings.panelHotkey))
         Button("New Snippet…") { environment.newSnippet() }
+        if settings.developerToolsEnabled {
+            Button("Developer Tools…") { environment.showDevTools() }
+        }
 
         if environment.queue.isActive {
             Divider()

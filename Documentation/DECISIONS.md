@@ -234,3 +234,23 @@ A snippet is text the user typed and saved on purpose, so the heuristic secret f
 ## D31. Preview window never becomes key
 
 The ⌘Y preview is a separate non-activating panel that cannot become key. The clipboard panel therefore keeps keyboard focus (←/→ change the previewed item), while the mouse can still scroll and click in the preview.
+
+## D32. Developer tools live in their own window (M5)
+
+The panel stays a fast picker. JSON, compare, regex and the library are in a separate, normal window (it activates the app and takes the keyboard). The panel only gains ⌘T (inspect), ⌘D (compare two) and matching context-menu items. A setting hides all of it.
+
+## D33. Own JSON parser instead of `JSONSerialization`
+
+`JSONSerialization` reorders keys, rewrites numbers (`2.50` → `2.5`, `1e3` → `1000`) and reports errors without a usable position. A small recursive-descent parser (RFC 8259, about 300 lines) keeps member order and literal spelling, gives line and column for every error, rejects nesting deeper than 512 levels instead of overflowing the stack, and reports duplicate keys. Formatting is printing the parsed tree, so minify followed by format is lossless.
+
+## D34. Syntax highlighting is a lexer, not a grammar
+
+A single-pass lexer per language family (comments, strings, numbers, keywords, types, calls, JSON keys, shell variables, HTML tags) is dependency-free, works offline and highlights 10,000 lines in well under a second. It is not a parser: unusual constructs may be coloured imperfectly, which only affects appearance. Text over 200,000 characters is not highlighted; previews over 60,000 characters are shown plain.
+
+## D35. Regex uses ICU (`NSRegularExpression`) with a time limit
+
+ICU syntax matches what most developers know, supports capture groups and `$1` replacement, and reports progress, which lets each text be cut off after 500 ms so a pathological pattern cannot hang the window. History search reads the full text of text items on the repository actor, newest first, in batches of 200, stops at 200 hits and can be cancelled.
+
+## D36. Snippet types are a stored category (schema V4)
+
+Commands, SQL and prompts are snippets with a category (`snippetCategoryRaw`), not built-in collections: they cannot be renamed or deleted by accident, they combine with collections, and `is:command` style search works through the same predicate. Command and SQL snippets are stored as code with a fixed language, so they are monospaced and highlighted everywhere. Migration V3 → V4 is lightweight; existing snippets become Text snippets.

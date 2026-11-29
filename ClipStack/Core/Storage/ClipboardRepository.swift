@@ -286,6 +286,8 @@ actor ClipboardRepository {
         let before = parsed.before ?? Date.distantFuture
         let anyCollection = collectionMembers == nil
         let members = collectionMembers ?? []
+        let snippetsOnly = parsed.snippetsOnly
+        let category = parsed.snippetCategory?.rawValue ?? ""
 
         // Built from explicit expression builders (what `#Predicate` expands to), one typed
         // sub-expression at a time: as a single macro expression this many clauses do not type-check in time.
@@ -306,6 +308,12 @@ actor ClipboardRepository {
             let beforeMatch = P.build_Comparison(
                 lhs: P.build_KeyPath(root: item, keyPath: \ClipboardItem.lastCopiedAt), rhs: P.build_Arg(before),
                 op: .lessThan)
+            let snippetMatch = P.build_Disjunction(
+                lhs: P.build_Arg(!snippetsOnly), rhs: P.build_KeyPath(root: item, keyPath: \ClipboardItem.isSnippet))
+            let categoryMatch = P.build_Disjunction(
+                lhs: P.build_Arg(category.isEmpty),
+                rhs: P.build_Equal(
+                    lhs: P.build_KeyPath(root: item, keyPath: \ClipboardItem.snippetCategoryRaw), rhs: P.build_Arg(category)))
             let term1Match = P.build_Disjunction(
                 lhs: P.build_Arg(term1.isEmpty),
                 rhs: P.build_contains(P.build_KeyPath(root: item, keyPath: \ClipboardItem.searchIndex), P.build_Arg(term1)))
@@ -319,7 +327,10 @@ actor ClipboardRepository {
                 lhs: P.build_Arg(term4.isEmpty),
                 rhs: P.build_contains(P.build_KeyPath(root: item, keyPath: \ClipboardItem.searchIndex), P.build_Arg(term4)))
 
-            let scope = P.build_Conjunction(lhs: P.build_Conjunction(lhs: kindMatch, rhs: collectionMatch), rhs: pinnedMatch)
+            let snippets = P.build_Conjunction(lhs: snippetMatch, rhs: categoryMatch)
+            let scope = P.build_Conjunction(
+                lhs: P.build_Conjunction(lhs: kindMatch, rhs: collectionMatch),
+                rhs: P.build_Conjunction(lhs: pinnedMatch, rhs: snippets))
             let source = P.build_Conjunction(lhs: appMatch, rhs: P.build_Conjunction(lhs: afterMatch, rhs: beforeMatch))
             let text = P.build_Conjunction(
                 lhs: P.build_Conjunction(lhs: term1Match, rhs: term2Match),
@@ -456,7 +467,9 @@ actor ClipboardRepository {
     /// - Parameter replacing: an existing item whose content is replaced (editing); `nil` creates
     ///   a new item, or merges into an existing item with identical content.
     @discardableResult
-    func saveSnippet(_ record: CaptureRecord, title: String?, collectionID: UUID?, replacing: UUID?) throws -> UUID {
+    func saveSnippet(
+        _ record: CaptureRecord, title: String?, category: SnippetCategory = .text, collectionID: UUID?, replacing: UUID?
+    ) throws -> UUID {
         let item: ClipboardItem
         if let replacing, let existing = try self.item(withID: replacing) {
             let released = removeRepresentations(of: existing)
@@ -469,14 +482,64 @@ actor ClipboardRepository {
         } else {
             let id = try upsert(record, duplicateHandling: .moveToTop).id
             guard let created = try self.item(withID: id) else { throw RepositoryError.itemNotFound }
-            created.isSnippet = true
             item = created
+        }
+        if replacing == nil || item.isSnippet {
+            item.isSnippet = true
+            item.snippetCategoryRaw = category.rawValue
+            // Commands and SQL are code whatever the classifier guessed, so they are monospaced and highlighted.
+            if let language = category.language {
+                item.kindRaw = ContentKind.code.rawValue
+                item.detectedLanguage = language.rawValue
+            }
         }
         try setTitle(title, id: item.id)
         if !item.isPinned { try setPinned(true, id: item.id) }
         if let collectionID { try setMembership(itemIDs: [item.id], collectionID: collectionID, isMember: true) }
         try context.save()
         return item.id
+    }
+
+    // MARK: Developer tools
+
+    /// The full plain text of a text-based item, or `nil` for images and files.
+    func fullText(id: UUID) throws -> String? {
+        guard let item = try item(withID: id), item.kind.isTextual else { return nil }
+        return ClipboardClassifier.plainText(from: try pasteboardItems(for: id))
+    }
+
+    /// Searches the full text of text-based items with a regular expression, most recent first.
+    ///
+    /// Runs on the repository actor in batches and stops early when the task is cancelled or
+    /// `limit` items matched. Matching is case-sensitive unless the pattern's options say otherwise.
+    func regexSearch(_ pattern: RegexPattern, limit: Int = 200, maxMatchesPerItem: Int = 20) throws -> RegexSearchResult {
+        let textual = ContentKind.allCases.filter(\.isTextual).map(\.rawValue)
+        let batchSize = 200
+        var offset = 0
+        var results: [RegexSearchResult.Hit] = []
+        var scanned = 0
+        while results.count < limit, !Task.isCancelled {
+            var descriptor = FetchDescriptor<ClipboardItem>(
+                predicate: #Predicate { textual.contains($0.kindRaw) },
+                sortBy: [SortDescriptor(\.lastCopiedAt, order: .reverse)])
+            descriptor.fetchOffset = offset
+            descriptor.fetchLimit = batchSize
+            let batch = try context.fetch(descriptor)
+            if batch.isEmpty { break }
+            for item in batch {
+                if Task.isCancelled || results.count >= limit { break }
+                scanned += 1
+                guard let text = try? ClipboardClassifier.plainText(from: pasteboardItems(for: item.id)) else { continue }
+                let matches = pattern.matches(in: text, limit: maxMatchesPerItem)
+                guard !matches.isEmpty else { continue }
+                results.append(
+                    RegexSearchResult.Hit(
+                        item: ClipboardItemSummary(item), matchCount: matches.count,
+                        excerpt: RegexExcerpt.make(text: text, match: matches[0].range)))
+            }
+            offset += batch.count
+        }
+        return RegexSearchResult(hits: results, scannedCount: scanned, isTruncated: results.count >= limit)
     }
 
     // MARK: Text recognition

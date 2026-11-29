@@ -97,6 +97,23 @@ struct GeneralSettingsPane: View {
             }
 
             Section {
+                Toggle("Developer tools", isOn: $settings.developerToolsEnabled)
+                if settings.developerToolsEnabled {
+                    HStack {
+                        Text("JSON, compare, regex, and a library of commands, SQL and prompts.")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open…") { environment.showDevTools() }
+                    }
+                }
+            } footer: {
+                Text(
+                    "Adds Developer Tools to the menu bar menu and two panel shortcuts: ⌘T inspects the selected item, ⌘D compares two selected items."
+                )
+                .settingsFootnote()
+            }
+
+            Section {
                 InfoRow(title: "Version", value: Brand.version)
             } footer: {
                 Text("\(Brand.displayName) works entirely offline. Clipboard history never leaves this Mac.")

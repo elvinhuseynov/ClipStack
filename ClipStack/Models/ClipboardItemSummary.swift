@@ -17,6 +17,8 @@ struct ClipboardItemSummary: Sendable, Identifiable, Hashable {
     let pinOrder: Double?
     let customTitle: String?
     let isSnippet: Bool
+    /// The snippet's category; `nil` for copied items.
+    let snippetCategory: SnippetCategory?
     let hasRecognizedText: Bool
     let collectionIDs: [UUID]
     let totalBytes: Int
@@ -45,6 +47,7 @@ extension ClipboardItemSummary {
             pinOrder: item.pinOrder,
             customTitle: item.customTitle,
             isSnippet: item.isSnippet,
+            snippetCategory: item.isSnippet ? (SnippetCategory(rawValue: item.snippetCategoryRaw) ?? .text) : nil,
             hasRecognizedText: !(item.recognizedText ?? "").isEmpty,
             collectionIDs: item.collections.map(\.id),
             totalBytes: item.totalBytes,

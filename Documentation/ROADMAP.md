@@ -35,8 +35,8 @@ Also delivered: **permanent pinned items** (titles, ordering, ⌘1–⌘9, menu 
 ## Milestone 4: Productivity ✅
 Collections, permanent snippets, multi-select, sequential paste queue, better classification, search filters, Vision OCR for images, expanded previews.
 
-## Milestone 5: Developer tools (optional, out of the main panel)
-JSON format and validation, syntax highlighting, regex search, saved commands, SQL, prompts, text diff, character and line counts.
+## Milestone 5: Developer tools ✅
+A separate Developer Tools window (Inspect & Format, Compare, Regex, Library); JSON validation and order-preserving formatting; syntax highlighting in cards, preview and tools; regex testing and history search; snippet types (command, SQL, prompt with placeholders); text diff; character, word, line and byte counts. Schema V4. The panel gains only ⌘T, ⌘D and two context-menu items, all hidden when the feature is off.
 
 ## Milestone 6: Performance, privacy and release
 Profiling (CPU, memory, large histories), image storage optimization, encryption at rest (D14), sleep and wake, migration and corruption testing, app icon, standalone `.app`, install and uninstall docs, signing and notarization notes for public distribution.

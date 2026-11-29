@@ -13,10 +13,36 @@
     /// Other arguments: `--show-panel`, `--show-settings`, `--panel-benchmark`, `--panel-search=<text>`,
     /// `--select-three`, `--show-preview`, `--keep-panel` (don't close when focus leaves, for screenshots),
     /// `--settings-tab=<index>`, `--new-snippet`, `--panel-filter=<all|pinned|text|code|link|image|file>`,
-    /// `--appearance=<light|dark>`.
+    /// `--appearance=<light|dark>`, `--devtools=<inspect|compare|regex|library>`.
     enum DemoMode {
         static var isRequested: Bool { CommandLine.arguments.contains("--demo") }
 
+        /// Sample input for Developer Tools screenshots (`--devtools=inspect|compare|regex|library`).
+        @MainActor
+        static func prepareDevTools(_ model: DevToolsModel, tool: DevTool) async {
+            switch tool {
+            case .inspect:
+                model.inspectSource = "From Postman · today"
+                model.inspectInput =
+                    #"{"id":4182,"customer":{"name":"Alex Morgan","email":"alex@example.com"},"items":[{"sku":"CS-PRO","qty":2,"price":19.5},{"sku":"CS-TEAM","qty":1,"price":49}],"paid":true,"note":null}"#
+                model.formatJSON()
+            case .compare:
+                model.compareLeftTitle = "Safari · 10:42"
+                model.compareRightTitle = "Xcode · 10:47"
+                model.compareLeft =
+                    "func total(_ items: [Item]) -> Double {\n    var sum = 0.0\n    for item in items {\n        sum += item.price\n    }\n    return sum\n}"
+                model.compareRight =
+                    "func total(_ items: [Item]) -> Double {\n    items.reduce(0) { sum, item in\n        sum + item.price * Double(item.quantity)\n    }\n}"
+            case .regex:
+                model.regexPattern = #"\b([A-Z]{2,5})-(\d+)\b"#
+                model.regexText = "Fixed CS-142 and CS-157 today.\nAPI-9 still open; see WEB-2031 for the follow-up."
+            case .library:
+                model.libraryCategory = nil
+            }
+            await model.settle()
+        }
+
+        /// The value of a `--name=value` launch argument.
         static func argument(_ name: String) -> String? {
             let prefix = "--\(name)="
             return CommandLine.arguments.first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
@@ -133,13 +159,29 @@
             if let replies = try? await repository.createCollection(name: "Replies"), ids.count > 2 {
                 try? await repository.setMembership(itemIDs: [ids[2]], collectionID: replies, isMember: true)
             }
-            if case .record(let snippet) = processor.process(
-                PasteboardSnapshot(
-                    changeCount: 0, items: text("Kind regards,\nAlex"),
-                    source: SourceApplication(bundleID: Brand.bundleIdentifier, name: "Snippet"),
-                    capturedAt: now.addingTimeInterval(-500 * 60)), policy: policy)
-            {
-                _ = try? await repository.saveSnippet(snippet, title: "Email signature", collectionID: nil, replacing: nil)
+            let snippets: [(String, String, SnippetCategory, Double)] = [
+                ("Kind regards,\nAlex", "Email signature", .text, 500),
+                ("docker compose logs -f --tail=200 api", "Follow API logs", .command, 510),
+                ("git log --oneline --graph --decorate -20", "Recent history graph", .command, 520),
+                (
+                    "SELECT customer_id, SUM(total) AS revenue\nFROM orders\nWHERE created_at >= now() - interval '30 days'\nGROUP BY customer_id\nORDER BY revenue DESC\nLIMIT 20;",
+                    "Top customers (30 days)", .sql, 530
+                ),
+                (
+                    "Review the following {{language}} code for bugs and readability.\nFocus on {{focus}} and keep the answer under {{length}} words.\n\n{{code}}",
+                    "Code review", .prompt, 540
+                ),
+            ]
+            for (body, title, category, minutes) in snippets {
+                guard
+                    case .record(let snippet) = processor.process(
+                        PasteboardSnapshot(
+                            changeCount: 0, items: text(body),
+                            source: SourceApplication(bundleID: Brand.bundleIdentifier, name: "Snippet"),
+                            capturedAt: now.addingTimeInterval(-minutes * 60)), policy: policy)
+                else { continue }
+                _ = try? await repository.saveSnippet(
+                    snippet, title: title, category: category, collectionID: nil, replacing: nil)
             }
         }
 

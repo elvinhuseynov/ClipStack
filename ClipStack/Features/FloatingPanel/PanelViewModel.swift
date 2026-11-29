@@ -116,6 +116,11 @@ final class PanelViewModel {
     @ObservationIgnored var onQueue: (([ClipboardItemSummary], _ startNow: Bool) -> Void)?
     @ObservationIgnored var onNewSnippet: (() -> Void)?
     @ObservationIgnored var onEdit: ((ClipboardItemSummary) -> Void)?
+    /// Developer Tools: open one item in Inspect, or compare two.
+    @ObservationIgnored var onInspect: ((ClipboardItemSummary) -> Void)?
+    @ObservationIgnored var onCompare: ((ClipboardItemSummary, ClipboardItemSummary) -> Void)?
+    /// Mirrors the setting; when off, developer actions are hidden and their keys do nothing.
+    var developerToolsEnabled = true
     /// The preview should show this item, or close (`nil`).
     @ObservationIgnored var onPreviewChange: ((UUID?) -> Void)?
     @ObservationIgnored var onClose: (() -> Void)?
@@ -528,6 +533,27 @@ final class PanelViewModel {
             return
         }
         onEdit?(item)
+    }
+
+    /// ⌘T: opens the selected text item in Developer Tools › Inspect.
+    func inspectSelected() {
+        guard developerToolsEnabled, let item = selectedItem else { return }
+        guard item.kind.isTextual else {
+            notice = "Only text items can be inspected"
+            return
+        }
+        onInspect?(item)
+    }
+
+    /// ⌘D: compares the two selected text items in Developer Tools › Compare.
+    func compareSelected() {
+        guard developerToolsEnabled else { return }
+        let selection = selectedItems
+        guard selection.count == 2, selection.allSatisfy(\.kind.isTextual) else {
+            notice = "Select two text items to compare (⇧→ or ⌘-click)"
+            return
+        }
+        onCompare?(selection[0], selection[1])
     }
 
     /// ⌘Y: shows or hides the larger preview of the selected item.

@@ -42,12 +42,21 @@ The tests are XCTest tests, hosted by the app. When `AppEnvironment` detects XCT
 | `SchemaV2MigrationTests` | 1 | A real V2 store opened with V3: pins and titles intact, search index and app search backfilled |
 | `PasteQueueTests` | 2 | Advance, numbering, change callbacks; append to an active queue versus start a new one |
 | `PanelMultiSelectionTests` | 8 | ⇧-arrow extend and shrink, ⌘-click toggle, Esc collapse, multi paste and queue, bulk pin, bulk delete confirmation, scope cycling into collections, membership toggling, new collection from the selection, edit is text-only, preview follows the selection |
+| `JSONToolTests` | 7 | Order- and literal-preserving format and lossless minify, sorted keys, indent styles, error line/column/message for 9 malformed inputs, deep nesting rejected, summary and duplicate keys, string decoding |
+| `TextDiffTests` | 6 | Insert/delete with line numbers, empty and identical texts, whitespace and case options, 50 random scripts that must rebuild both inputs, 20k-line speed, fallback for very different texts |
+| `RegexToolTests` | 6 | Matches and groups (UTF-16 ranges with accents), options, helpful errors, limits and `$1` replacement, catastrophic pattern time limit, excerpts |
+| `PromptTemplateAndStatisticsTests` | 2 | Placeholder parsing and filling; character, word, line, byte and longest-line counts |
+| `SyntaxHighlighterTests` | 7 | Swift, JSON, SQL, shell and HTML token kinds; every language stays in bounds on malformed input; 10k-line speed and cap |
+| `SnippetLibraryTests` | 4 | `is:snippet/command/sql/prompt` tokens; categories stored, filtered and turned into code; regex history search (case, newest first, files skipped, limit); full text |
+| `SchemaV3MigrationTests` | 1 | A real V3 store opened with V4: snippet becomes a Text snippet, collection kept |
+| `DevToolsModelTests` | 5 | Live JSON validation with error position, minify with sorted keys, language detection, compare and inspect from history, regex tester and replacement, library filter, search and prompt filling |
+| `PanelDeveloperActionsTests` | 1 | ⌘T and ⌘D from the panel, two-item rule, disabled setting |
 | `PerformanceTests` | 3 | 10k-item history including panel page and search timings, processor throughput, 4000×3000 thumbnail. Timings are printed as `PERF` lines. |
 
-Total: **172 tests**.
+Total: **211 tests**.
 
 The global hotkey being pressed, real ⌘V delivery to other apps, and the window behaviour of the panel can't be unit-tested; they are in the manual checklist below. Panel visuals are checked with DEBUG demo mode:
-`open -n build/DerivedData/Build/Products/Debug/ClipStack.app --args --demo --keep-panel --show-panel [--panel-filter=pinned] [--panel-search=revenue] [--select-three] [--show-preview] [--appearance=light|dark]`, `--show-settings --settings-tab=2`, or `--new-snippet`.
+`open -n build/DerivedData/Build/Products/Debug/ClipStack.app --args --demo --keep-panel --show-panel [--panel-filter=pinned] [--panel-search=revenue] [--select-three] [--show-preview] [--appearance=light|dark]`, `--show-settings --settings-tab=2`, `--new-snippet`, or `--devtools=inspect|compare|regex|library`.
 Demo mode uses sample data in memory and never reads your clipboard.
 
 ## Manual integration checklist
@@ -93,6 +102,13 @@ Before starting: run `Scripts/setup-signing.sh`, then `Scripts/run.sh Release` (
 | 33 | Text in images | Take a screenshot of text to the clipboard (⌘⌃⇧4); wait a second; search a word from it | The screenshot is found; ⌘Y shows the recognized text; Copy Text works |
 | 34 | Preview | ⌘Y on text, code, image, file and colour cards; ←/→ while open | Larger preview beside the panel, following the selection; ⎋ closes it first |
 | 35 | Colours and links | Copy `#4A7AF6`, `someone@example.com`, `apple.com` | Colour swatch card; link cards with the host |
+| 36 | Inspect JSON | Copy a JSON response from a browser or API tool; open the panel, ⌘T | Developer Tools opens on Inspect with the JSON; "Valid JSON"; Format JSON / Minify / Sort keys work; Copy puts the output on the clipboard without a new history item |
+| 37 | JSON error | Remove a comma in the input | Red status "Line …, column …"; clicking it selects the position |
+| 38 | Compare | Copy two versions of a paragraph; select both cards (⇧→), ⌘D | Compare shows the older on the left and the changed lines |
+| 39 | Regex history | Regex › Search History with `\b[A-Z]{2,}-\d+\b` | Items containing ticket numbers are listed newest first; Inspect opens one |
+| 40 | Library and prompts | Library › New › Prompt…, text `Translate {{text}} to {{language}}`; fill the fields; Copy; paste into TextEdit | The filled-in prompt is pasted; the prompt also appears in the panel as a pinned card |
+| 41 | Command snippet | New › Command…, `git status -sb` | The card is monospaced and highlighted; `is:command` finds it |
+| 42 | Hide developer tools | Settings › General › Developer tools off | The menu item and context-menu entries disappear; ⌘T / ⌘D do nothing |
 
 ## Measuring performance
 

@@ -41,7 +41,9 @@ ClipStack runs from the menu bar (it has no Dock icon). Copy a few things, then 
 | ⌘R | Rename (give the item a custom title) |
 | ⌘E | Edit the text of an item |
 | ⌘N | New snippet |
-| ⌘Y | Larger preview: full text, full image, recognized text, all files |
+| ⌘Y | Larger preview: full text (code is highlighted), full image, recognized text, all files |
+| ⌘T | Open the item in Developer Tools › Inspect |
+| ⌘D | Compare the two selected items in Developer Tools |
 | ⌥← / ⌥→ | Reorder pins (Pinned tab). You can also drag them. |
 | ⌘⌫ | Delete. Pinned and collected items need a second press. |
 | ⌘F | Focus search |
@@ -55,13 +57,22 @@ ClipStack runs from the menu bar (it has no Dock icon). Copy a few things, then 
 | `app:safari` | Source app |
 | `type:image` | Kind: `text`, `code`, `link`, `image`, `file` or `color` |
 | `is:pinned` | Pinned items |
+| `is:snippet`, `is:command`, `is:sql`, `is:prompt` | Snippets, or snippets of one type |
 | `after:7d`, `after:yesterday`, `before:2026-11-01` | Last copied after or before a date |
 
 **Pinned items are permanent.** They never expire, survive Clear History, keep the order you give them and can have titles. They are also listed in the menu bar menu.
 
 **Collections** group items you reuse, for example SQL queries or reply templates. Collected items are permanent like pins. Collections appear as chips in the panel and in the menu bar menu. You can manage them in Settings › Collections.
 
-**Snippets** are texts you write yourself (⌘N, or "New Snippet…" in the menu). They are saved as pinned items.
+**Snippets** are texts you write yourself (⌘N, or "New Snippet…" in the menu). They are saved as pinned items. A snippet has a type: **Text**, **Command**, **SQL** or **Prompt**. Commands and SQL are shown as highlighted code; prompts can contain `{{placeholders}}` that you fill in before copying.
+
+**Developer Tools** (menu bar › Developer Tools…, or ⌘T / ⌘D in the panel) is a separate window, so the panel stays simple:
+- **Inspect & Format:** JSON validation with the exact line and column of an error, formatting (2 spaces, 4 spaces, tabs, optional sorted keys) and minifying that keep key order and number spelling, syntax highlighting for 14 languages, and character, word, line and byte counts.
+- **Compare:** line-by-line differences between two texts or two history items, optionally ignoring whitespace or case.
+- **Regex:** test a pattern against text (matches, capture groups, replacement), or search the full text of your whole history with it.
+- **Library:** your commands, SQL and prompts by type, with search, highlighting and placeholder filling.
+
+Everything runs on this Mac. You can hide Developer Tools in Settings › General.
 
 **Paste queue.** Select several items and press ⌥⏎. The first one is pasted now; press **⌃⌘V** in any app for each next item. The queue shortcut is only active while a queue is waiting. You can change it in Settings › General.
 

@@ -197,6 +197,19 @@ struct ClipboardPanelView: View {
             model.select(item.id)
             if !model.isPreviewOpen { model.togglePreview() }
         }
+        if model.developerToolsEnabled && item.kind.isTextual {
+            if count == 2 && model.selectedItems.allSatisfy(\.kind.isTextual) {
+                Button("Compare") {
+                    target(item)
+                    model.compareSelected()
+                }
+            } else {
+                Button("Open in Developer Tools") {
+                    model.select(item.id)
+                    model.inspectSelected()
+                }
+            }
+        }
         if item.isPinned && model.scope == .filter(.pinned) && model.search.isEmpty {
             Divider()
             Button("Move Left") {

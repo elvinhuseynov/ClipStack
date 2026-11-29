@@ -52,9 +52,10 @@ struct ClipboardCardView: View {
 
     private var header: some View {
         HStack(spacing: DesignTokens.Spacing.xs + 2) {
-            if item.isSnippet {
-                Image(systemName: "square.and.pencil").frame(width: 16, height: 16).foregroundStyle(.secondary)
-                Text("Snippet").lineLimit(1).foregroundStyle(.secondary)
+            if let category = item.snippetCategory {
+                Image(systemName: category == .text ? "square.and.pencil" : category.symbolName)
+                    .frame(width: 16, height: 16).foregroundStyle(.secondary)
+                Text(category == .text ? "Snippet" : category.displayName).lineLimit(1).foregroundStyle(.secondary)
             } else {
                 if let bundleID = item.sourceBundleID {
                     AppIconView(bundleID: bundleID, size: 16)
@@ -140,9 +141,15 @@ struct ClipboardCardView: View {
         case .color:
             ColorSwatch(text: item.previewText)
         case .code:
-            Text(Self.clip(item.previewText))
-                .font(DesignTokens.Typography.cardCode)
-                .lineLimit(10)
+            Group {
+                if let language = item.detectedLanguage.flatMap(CodeLanguage.init(rawValue:)) {
+                    Text(SyntaxTheme.attributed(Self.clip(item.previewText), language: language))
+                } else {
+                    Text(Self.clip(item.previewText))
+                }
+            }
+            .font(DesignTokens.Typography.cardCode)
+            .lineLimit(10)
         case .text, .richText:
             Text(Self.clip(item.previewText))
                 .font(DesignTokens.Typography.cardBody)
@@ -199,7 +206,7 @@ struct ClipboardCardView: View {
 
     private var accessibilityDescription: String {
         var parts = [item.isPinned ? "Pinned \(item.kind.displayName)" : item.kind.displayName]
-        if item.isSnippet { parts.append("snippet") }
+        if let category = item.snippetCategory { parts.append(category == .text ? "snippet" : category.displayName) }
         if let title = item.customTitle { parts.append(title) }
         parts.append(item.menuTitle)
         if let app = item.sourceAppName { parts.append("from \(app)") }

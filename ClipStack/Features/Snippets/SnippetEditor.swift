@@ -11,6 +11,10 @@ struct SnippetDraft: Sendable, Equatable {
     var editingID: UUID?
     /// Editing an item with rich formatting saves it as plain text; the editor says so.
     var hadRichText = false
+    /// Commands, SQL and prompts are listed in Developer Tools › Library.
+    var category: SnippetCategory = .text
+    /// The category can be chosen for new snippets and existing snippets, not for copied items.
+    var allowsCategory = true
 }
 
 /// A small editor window for writing a new snippet or editing an item's text.
@@ -40,7 +44,8 @@ final class SnippetEditorController: NSWindowController, NSWindowDelegate {
     ) {
         guard let window else { return }
         self.onSave = onSave
-        window.title = draft.editingID == nil ? "New Snippet" : "Edit Item"
+        window.title =
+            draft.editingID == nil ? "New \(draft.category == .text ? "Snippet" : draft.category.displayName)" : "Edit Item"
         window.contentViewController = NSHostingController(
             rootView: SnippetEditorView(
                 draft: draft, collections: collections,
@@ -67,7 +72,7 @@ private struct SnippetEditorView: View {
     @State private var isSaving = false
     @FocusState private var focus: Field?
 
-    private enum Field { case title, text }
+    private enum Field { case title }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.m) {
@@ -75,10 +80,7 @@ private struct SnippetEditorView: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($focus, equals: .title)
 
-            TextEditor(text: $draft.text)
-                .font(.system(size: 13, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .padding(DesignTokens.Spacing.s)
+            CodeTextView(text: $draft.text, language: draft.category.language, fontSize: 13, placeholder: "Snippet text")
                 .background(
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.small, style: .continuous)
                         .fill(Color(nsColor: .textBackgroundColor))
@@ -87,20 +89,39 @@ private struct SnippetEditorView: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.small, style: .continuous)
                         .strokeBorder(DesignTokens.Palette.separator)
                 )
-                .focused($focus, equals: .text)
-                .accessibilityLabel("Snippet text")
+                .overlay(alignment: .topLeading) {
+                    if draft.category == .prompt && draft.text.isEmpty {
+                        Text("Use {{placeholders}} for parts you fill in each time")
+                            .font(.system(size: 13, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .allowsHitTesting(false)
+                    }
+                }
 
             HStack {
+                if draft.allowsCategory {
+                    Picker("Type", selection: $draft.category) {
+                        ForEach(SnippetCategory.allCases) { category in
+                            Label(category.displayName, systemImage: category.symbolName).tag(category)
+                        }
+                    }
+                    .fixedSize()
+                }
                 Picker("Collection", selection: $draft.collectionID) {
                     Text("None").tag(UUID?.none)
                     ForEach(collections) { Text($0.name).tag(Optional($0.id)) }
                 }
-                .frame(maxWidth: 260)
+                .frame(maxWidth: 200)
                 .disabled(collections.isEmpty)
                 Spacer()
-                Text(Self.counts(draft.text))
+                Text(TextStatistics(draft.text).summary)
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .layoutPriority(1)
             }
 
             if draft.hadRichText {
@@ -130,11 +151,6 @@ private struct SnippetEditorView: View {
         }
         .padding(DesignTokens.Spacing.l)
         .frame(minWidth: 420, minHeight: 320)
-        .onAppear { focus = draft.editingID == nil && draft.title.isEmpty ? .title : .text }
-    }
-
-    private static func counts(_ text: String) -> String {
-        let lines = text.isEmpty ? 0 : text.split(separator: "\n", omittingEmptySubsequences: false).count
-        return "\(text.count) characters · \(lines) lines"
+        .onAppear { focus = .title }
     }
 }

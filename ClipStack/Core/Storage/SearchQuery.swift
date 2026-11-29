@@ -10,6 +10,7 @@ import Foundation
 /// | `app:safari` | source application name or bundle ID contains "safari" |
 /// | `type:image` | kind: `text`, `rich`, `code`, `link`/`url`, `image`/`img`, `file`, `color` |
 /// | `is:pinned` | pinned items only |
+/// | `is:snippet` | snippets only; `is:command`, `is:sql`, `is:prompt` for one category |
 /// | `after:2026-11-01`, `before:2026-11-20` | last copied after / before a date |
 /// | `after:7d`, `after:today`, `after:yesterday` | relative dates |
 ///
@@ -20,17 +21,20 @@ struct SearchQuery: Sendable, Equatable {
     var app: String?
     var kinds: [ContentKind] = []
     var pinnedOnly = false
+    var snippetsOnly = false
+    /// Restricts results to snippets of one category.
+    var snippetCategory: SnippetCategory?
     var after: Date?
     var before: Date?
 
     static let maxTerms = 4
 
     var isEmpty: Bool {
-        terms.isEmpty && app == nil && kinds.isEmpty && !pinnedOnly && after == nil && before == nil
+        terms.isEmpty && app == nil && kinds.isEmpty && !pinnedOnly && !snippetsOnly && after == nil && before == nil
     }
 
     var hasFilterTokens: Bool {
-        app != nil || !kinds.isEmpty || pinnedOnly || after != nil || before != nil
+        app != nil || !kinds.isEmpty || pinnedOnly || snippetsOnly || after != nil || before != nil
     }
 
     static func parse(_ text: String, now: Date = Date(), calendar: Calendar = .current) -> SearchQuery {
@@ -57,6 +61,11 @@ struct SearchQuery: Sendable, Equatable {
                 }
             case "is" where value == "pinned":
                 query.pinnedOnly = true
+            case "is" where value == "snippet" || value == "snippets":
+                query.snippetsOnly = true
+            case "is" where Self.snippetCategory(for: value) != nil:
+                query.snippetsOnly = true
+                query.snippetCategory = Self.snippetCategory(for: value)
             case "after", "since":
                 if let date = date(value, now: now, calendar: calendar) {
                     query.after = date
@@ -84,6 +93,15 @@ struct SearchQuery: Sendable, Equatable {
         } else {
             // Beyond the limit, extra words narrow the last term instead of being dropped silently.
             terms[terms.count - 1] += " " + normalized
+        }
+    }
+
+    private static func snippetCategory(for value: String) -> SnippetCategory? {
+        switch value {
+        case "command", "commands", "cmd", "shell": .command
+        case "sql", "query": .sql
+        case "prompt", "prompts": .prompt
+        default: nil
         }
     }
 

@@ -33,9 +33,13 @@ struct ItemPreviewView: View {
         case .color:
             ColorPreview(text: detail.fullText ?? detail.summary.previewText)
         case .code:
-            TextPreview(text: detail.fullText ?? detail.summary.previewText, monospaced: true)
+            TextPreview(
+                text: detail.fullText ?? detail.summary.previewText, monospaced: true,
+                language: detail.summary.detectedLanguage.flatMap(CodeLanguage.init(rawValue:)))
         case .text, .richText, .link:
-            TextPreview(text: detail.fullText ?? detail.summary.previewText, monospaced: false)
+            TextPreview(
+                text: detail.fullText ?? detail.summary.previewText,
+                monospaced: detail.summary.snippetCategory == .command || detail.summary.snippetCategory == .sql)
         }
     }
 }
@@ -53,6 +57,11 @@ private struct PreviewHeader: View {
                     .font(.system(size: 15, weight: .semibold))
                     .lineLimit(1)
                 Spacer()
+                if let category = item.snippetCategory, category != .text {
+                    Label(category.displayName, systemImage: category.symbolName)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
                 if item.isPinned { Label("Pinned", systemImage: "pin.fill").labelStyle(.iconOnly).foregroundStyle(.tint) }
                 KeyCap("⌘Y")
             }
@@ -65,7 +74,7 @@ private struct PreviewHeader: View {
 
     private func metadata(_ item: ClipboardItemSummary) -> String {
         var parts: [String] = []
-        parts.append(item.isSnippet ? "Snippet" : (item.sourceAppName ?? "Unknown app"))
+        parts.append(item.isSnippet ? (item.snippetCategory ?? .text).displayName : (item.sourceAppName ?? "Unknown app"))
         parts.append("copied \(item.copyCount == 1 ? "once" : "\(item.copyCount) times")")
         parts.append("last \(item.lastCopiedAt.formatted(date: .abbreviated, time: .shortened))")
         parts.append(Int64(item.totalBytes).formatted(.byteCount(style: .file)))
@@ -79,28 +88,31 @@ private struct PreviewHeader: View {
 private struct TextPreview: View {
     let text: String
     let monospaced: Bool
+    var language: CodeLanguage?
+
+    /// Highlighting large texts would delay the preview; they are shown plain.
+    private static let highlightLimit = 60_000
 
     var body: some View {
         ScrollView {
-            Text(text)
-                .font(monospaced ? .system(size: 12, design: .monospaced) : .system(size: 13))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if let language, text.utf16.count <= Self.highlightLimit {
+                    Text(SyntaxTheme.attributed(text, language: language))
+                } else {
+                    Text(text)
+                }
+            }
+            .font(monospaced ? .system(size: 12, design: .monospaced) : .system(size: 13))
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .overlay(alignment: .bottomTrailing) {
-            Text(Self.counts(text))
+            Text(TextStatistics(text).summary)
                 .font(.system(size: 10.5).monospacedDigit())
                 .foregroundStyle(.tertiary)
                 .padding(4)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
         }
-    }
-
-    /// Character, word and line counts.
-    static func counts(_ text: String) -> String {
-        let lines = text.isEmpty ? 0 : text.split(separator: "\n", omittingEmptySubsequences: false).count
-        let words = text.split { $0.isWhitespace || $0.isNewline }.count
-        return "\(text.count.formatted()) characters · \(words.formatted()) words · \(lines.formatted()) lines"
     }
 }
 
