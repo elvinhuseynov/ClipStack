@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         environment.showSettings(tab: DemoMode.argument("settings-tab").flatMap(Int.init))
                     }
                     if CommandLine.arguments.contains("--new-snippet") { environment.newSnippet() }
+                    if CommandLine.arguments.contains("--onboarding") { environment.showOnboarding() }
                     if let name = DemoMode.argument("devtools"), let tool = DevTool(rawValue: name) {
                         await DemoMode.prepareDevTools(environment.devToolsModel, tool: tool)
                         environment.showDevTools(tool: tool)

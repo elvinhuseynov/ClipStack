@@ -119,6 +119,7 @@ struct ClipboardPanelView: View {
                                 model.select(item.id, toggle: modifiers.contains(.command) || modifiers.contains(.shift))
                             }
                             .contextMenu { contextMenu(for: item) }
+                            .modifier(CardAccessibilityActions(model: model, item: item))
                             .modifier(PinReorderModifier(model: model, item: item, index: index))
                         }
                     }
@@ -359,6 +360,38 @@ private struct ScopeChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// VoiceOver actions on a card (VO-Space pastes; the rotor's Actions list offers the rest), so screen-reader
+/// users don't depend on the context menu or on knowing the keyboard shortcuts.
+private struct CardAccessibilityActions: ViewModifier {
+    let model: PanelViewModel
+    let item: ClipboardItemSummary
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityHint("Paste into the app you were using")
+            .accessibilityAction {
+                model.select(item.id)
+                model.pasteSelected()
+            }
+            .accessibilityAction(named: "Paste as plain text") {
+                model.select(item.id)
+                model.pasteSelected(mode: .plainText)
+            }
+            .accessibilityAction(named: item.isPinned ? "Unpin" : "Pin") {
+                model.select(item.id)
+                model.togglePinSelected()
+            }
+            .accessibilityAction(named: "Preview") {
+                model.select(item.id)
+                if !model.isPreviewOpen { model.togglePreview() }
+            }
+            .accessibilityAction(named: "Delete") {
+                model.select(item.id)
+                model.deleteSelected()
+            }
     }
 }
 

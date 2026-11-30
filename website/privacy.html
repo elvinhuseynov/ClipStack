@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy — ClipStack</title>
+  <meta name="description" content="What ClipStack stores, where, what is encrypted, and what the website and feedback form collect.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" type="image/png" href="assets/favicon-64.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="site-nav" aria-label="Site">
+    <a class="brand" href="./"><img src="assets/favicon-64.png" alt="" width="24" height="24">ClipStack</a>
+    <a href="faq.html">FAQ</a>
+    <a href="changelog.html">Changelog</a>
+    <a href="privacy.html" aria-current="page">Privacy</a>
+    <a href="feedback.html">Feedback</a>
+  </nav>
+
+  <main class="prose">
+    <h1>Privacy policy</h1>
+    <p class="lead">Effective 30 November 2026 · applies to ClipStack beta 0.1 and this website.</p>
+
+    <h2>In short</h2>
+    <ul>
+      <li>The ClipStack app <strong>collects nothing</strong> and makes <strong>no network connections</strong>: no account, no sync, no analytics, no crash reports, no update checks.</li>
+      <li>Your clipboard history stays on your Mac. Copied content, images and thumbnails are encrypted there.</li>
+      <li>This website sets no cookies and runs no scripts or analytics.</li>
+      <li>The feedback form stores only what you type into it.</li>
+    </ul>
+
+    <h2 id="app">The app</h2>
+    <h3>What ClipStack keeps, on your Mac only</h3>
+    <p>For each copy: the copied content in the formats the source app provided, a short preview (up to 2,000 characters), lower-cased search text (up to 50,000 characters), the name of the app you copied from, timestamps and sizes, and a small thumbnail for images. For images, text recognised on your Mac (by Apple's Vision framework, offline) so you can search it. Copied <em>files</em> are kept as file names and locations only — their contents are not copied.</p>
+
+    <h3>What is encrypted</h3>
+    <p>The copied content itself, images and thumbnails are encrypted with AES-256-GCM using a key stored in your login Keychain. <strong>Previews, search text, titles and recognised image text are not encrypted</strong>, so that search is instant. They are protected by macOS: your account's file permissions and FileVault disk encryption. For text, this means most of what you copied is also present in readable form in ClipStack's database.</p>
+
+    <h3>What ClipStack never records</h3>
+    <ul>
+      <li>Anything copied while an app on the exclusion list is in front (password managers are excluded by default).</li>
+      <li>Copies marked as confidential or temporary by the source app (common for passwords) — these are not even read.</li>
+      <li>Text that looks like an API key, access token, private key or card number (best-effort detection; can be turned off).</li>
+      <li>Anything while recording is paused.</li>
+    </ul>
+
+    <h3>Permissions</h3>
+    <table>
+      <tr><th>Permission</th><th>Why</th></tr>
+      <tr><td>Paste from Other Apps (macOS 15.4+)</td><td>To read what you copy, which is the whole point of the app. Asked by macOS; ClipStack never bypasses it.</td></tr>
+      <tr><td>Accessibility (optional)</td><td>Only to press ⌘V once, in the app you were using, when you choose an item. It doesn't read other apps or your typing. Without it ClipStack copies and you press ⌘V.</td></tr>
+      <tr><td>Keychain</td><td>To store the encryption key.</td></tr>
+    </table>
+
+    <h3>Retention and deletion</h3>
+    <p>By default history is kept for 30 days, up to 2,000 items and 512 MB (Settings › History). Pinned items and items in collections are kept until you remove them. You can delete single items (⌘⌫), clear history, or remove everything with the uninstall steps in the <a href="faq.html#uninstall">FAQ</a>. Deleted text is also removed from the database file the next time ClipStack starts.</p>
+
+    <h3>Backups</h3>
+    <p>ClipStack's data folder is part of your user Library, so Time Machine and other backup tools include it (with the readable search text described above). Use an encrypted backup disk.</p>
+
+    <h3>Diagnostics</h3>
+    <p>“Copy Diagnostics” and “Send Feedback…” create a report with counts, settings and version numbers — never clipboard content. It is only copied when you click, you can read it first, and ClipStack never sends it anywhere itself.</p>
+
+    <h2 id="website">This website</h2>
+    <p>No cookies, no JavaScript, no analytics, no third-party fonts or embeds. The site is hosted by Netlify, which, like any web host, processes your IP address to deliver pages and may keep standard server logs; see <a href="https://www.netlify.com/privacy/">Netlify's privacy policy</a>.</p>
+
+    <h2 id="feedback">Feedback form</h2>
+    <p>The form stores what you enter: the topic, your description and steps, versions, an optional diagnostics report and an optional email address. Submissions are stored by Netlify Forms and read only by the ClipStack developer to fix problems and improve the app. They are never sold or shared, are deleted once handled, and at the latest after 12 months. To have your submission deleted earlier, send a new message through the form asking for it.</p>
+
+    <h2>Changes</h2>
+    <p>If this policy changes, the new version is published here with a new effective date, and the <a href="changelog.html">changelog</a> mentions it.</p>
+  </main>
+
+  <footer>
+    <nav aria-label="Footer"><a href="./">Download</a><a href="faq.html">FAQ</a><a href="changelog.html">Changelog</a><a href="privacy.html">Privacy</a><a href="feedback.html">Feedback</a></nav>
+    <p class="fine">Mac and macOS are trademarks of Apple Inc. ClipStack is not affiliated with Apple.</p>
+  </footer>
+</body>
+</html>

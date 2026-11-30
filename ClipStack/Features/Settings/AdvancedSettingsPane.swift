@@ -63,6 +63,7 @@ struct AdvancedSettingsPane: View {
                 HStack {
                     Spacer()
                     Button(copiedDiagnostics ? "Copied" : "Copy Diagnostics") { copyDiagnostics() }
+                    Button("Send Feedback…") { environment.sendFeedback() }
                 }
             } header: {
                 Text("Diagnostics")

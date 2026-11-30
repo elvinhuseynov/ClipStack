@@ -1,5 +1,38 @@
 # Progress
 
+## 2026-11-30: Safe private beta (milestone M1 of the launch plan)
+
+Based on the review in `ClipStack_Improvement_and_Launch_Plan.docx`; no new features.
+
+### Done
+- **P0.2 Storage audit.**
+  - `Documentation/SECURITY.md`: a storage map of every file, the Keychain item, settings, logs and memory, saying for each what's encrypted and when it's removed, plus a threat model with residual risks.
+  - Deleting items (⌘⌫) and Clear History now request database compaction at the next launch, so deleted text, including its readable search text, leaves the file.
+  - The logs were checked: every logged value is a count, kind, timing or error type.
+- **P0.4 Feedback.**
+  - Menu bar › Send Feedback… and Settings › Advanced › Send Feedback… show the diagnostics report first. It contains no clipboard content, no paths and no identifiers.
+  - The report can be copied, then the website's feedback form opens. That form is a Netlify Form with a honeypot field against spam and an optional email field.
+- **P1.2 Welcome guide** on first launch, shown only when history is empty:
+  - copy, open the panel and pick-and-paste, each ticking itself when done;
+  - an explanation of local storage and an optional Accessibility button;
+  - Skip at any time; menu bar › Welcome Guide… reopens it.
+- **P1.3 Accessibility.**
+  - Cards now have VoiceOver actions: paste, paste as plain text, pin or unpin, preview, delete.
+  - Decorative icons in Developer Tools are hidden from VoiceOver.
+  - The guide works fully with the keyboard (⏎ continues, ⎋ skips).
+- **P1.6 Credibility.** The website now has a privacy policy, a FAQ with known limitations, a changelog, the feedback form with a thank-you page, and a navigation bar on every page. One claim was corrected: secret detection covers keys, tokens and card numbers, not ordinary passwords.
+- Build number 2.
+
+### Verification
+- `Scripts/verify.sh` passed: lint, warning-free Debug and Release builds, **230/230 tests** (new: deleted text is absent from the database file after compaction).
+- Screenshots of the welcome guide (3 steps, light and dark).
+- New website pages rendered in headless Chrome; all internal links resolve.
+
+### Not verified
+- Netlify form submission: needs form detection enabled in the Netlify dashboard and a deploy.
+- Real VoiceOver use, and rows 49–52 of TESTING.md.
+- Notarization (P0.1) is still blocked on the Apple Developer membership.
+
 ## 2026-11-29: Milestone 6, performance, privacy and release
 
 ### Done

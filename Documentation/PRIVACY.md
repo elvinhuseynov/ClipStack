@@ -69,7 +69,13 @@ The developer tools (M5) work entirely on this Mac: JSON parsing, diffing, regex
 - **Automatic expiry.** Settings › History (default 30 days, 2,000 items, 512 MB). This applies to unpinned items only.
 - **Everything.** Run `Scripts/uninstall.sh` (it asks before each step), or see [INSTALL.md](INSTALL.md#uninstall) for the manual steps. Folders named `Backup-pre-v*` inside the data folder are copies made before upgrades; delete them once you're happy with the new version.
 
-Deleted database rows can remain in SQLite free pages until the database reuses them. ClipStack compacts the database (`VACUUM`) after encrypting existing history, which removes those pages; it does not compact after every deletion. Payload files are deleted immediately. Secure overwriting of disk blocks is out of scope: on Apple silicon the internal disk is always encrypted, and FileVault ties that encryption to your login password.
+Deleted database rows can remain in SQLite free pages until the database is compacted. ClipStack compacts it (`VACUUM`) at the next launch after you delete items (⌘⌫ or Clear History) and after encrypting existing history. Expiry (retention) deletions don't trigger compaction. Payload files are deleted immediately. Secure overwriting of disk blocks is out of scope: on Apple silicon the internal disk is always encrypted, and FileVault ties that encryption to your login password.
+
+## Feedback
+
+ClipStack never sends anything. "Send Feedback…" shows the diagnostics report (counts, settings, versions) and opens the feedback form on the website in your browser. Whatever you type there is stored in Netlify Forms. See the website's privacy policy (`website/privacy.html`).
+
+The full storage map and threat model are in [SECURITY.md](SECURITY.md).
 
 ## macOS permissions
 

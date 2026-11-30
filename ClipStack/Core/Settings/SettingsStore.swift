@@ -57,6 +57,7 @@ final class SettingsStore {
         static let recognizeText = prefix + "recognizeText"
         static let developerTools = prefix + "developerTools"
         static let hasPromptedForAccessibility = prefix + "hasPromptedForAccessibility"
+        static let hasCompletedOnboarding = prefix + "hasCompletedOnboarding"
         static let duplicateHandling = prefix + "duplicateHandling"
         static let excludedApplications = prefix + "excludedApplications"
         static let sensitiveDetection = prefix + "sensitiveDetection"
@@ -111,6 +112,10 @@ final class SettingsStore {
     /// Show Developer Tools (JSON, compare, regex, command/SQL/prompt library) in menus and the panel's context menu.
     var developerToolsEnabled: Bool {
         didSet { store(developerToolsEnabled, Key.developerTools, .developerTools) }
+    }
+    /// The welcome guide was finished or skipped. Not affected by Reset Settings.
+    var hasCompletedOnboarding: Bool {
+        didSet { defaults.set(hasCompletedOnboarding, forKey: Key.hasCompletedOnboarding) }
     }
     /// The Accessibility prompt is shown automatically at most once; afterwards only from Settings.
     var hasPromptedForAccessibility: Bool {
@@ -175,6 +180,7 @@ final class SettingsStore {
         recognizeText = defaults.object(forKey: Key.recognizeText) as? Bool ?? Defaults.recognizeText
         developerToolsEnabled = defaults.object(forKey: Key.developerTools) as? Bool ?? Defaults.developerTools
         hasPromptedForAccessibility = defaults.bool(forKey: Key.hasPromptedForAccessibility)
+        hasCompletedOnboarding = defaults.bool(forKey: Key.hasCompletedOnboarding)
         isMonitoringPaused = defaults.object(forKey: Key.isMonitoringPaused) as? Bool ?? false
         let interval = defaults.object(forKey: Key.pollingInterval) as? Double ?? Defaults.pollingInterval
         pollingInterval = min(max(interval, 0.1), 5.0)

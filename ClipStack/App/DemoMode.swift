@@ -14,7 +14,7 @@
     /// `--select-three`, `--show-preview`, `--keep-panel` (don't close when focus leaves, for screenshots),
     /// `--settings-tab=<index>`, `--new-snippet`, `--panel-filter=<all|pinned|text|code|link|image|file>`,
     /// `--appearance=<light|dark>`, `--devtools=<inspect|compare|regex|library>`,
-    /// `--demo-items=<count>` (large synthetic history for profiling).
+    /// `--demo-items=<count>` (large synthetic history for profiling), `--onboarding` (welcome guide).
     enum DemoMode {
         static var isRequested: Bool { CommandLine.arguments.contains("--demo") }
 

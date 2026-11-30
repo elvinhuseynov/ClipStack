@@ -14,6 +14,14 @@
 <body>
   <div class="beta-banner">Beta for testers — this build is not yet notarized by Apple, so macOS needs one extra step to open it. <a href="#install">See how</a>.</div>
 
+  <nav class="site-nav" aria-label="Site">
+    <a class="brand" href="./"><img src="assets/favicon-64.png" alt="" width="24" height="24">ClipStack</a>
+    <a href="faq.html">FAQ</a>
+    <a href="changelog.html">Changelog</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="feedback.html">Feedback</a>
+  </nav>
+
   <header class="hero">
     <img class="hero-icon" src="assets/icon-256.png" width="128" height="128" alt="ClipStack app icon">
     <h1>ClipStack</h1>
@@ -85,7 +93,7 @@
         <li><strong>Skips secrets.</strong> Password managers and copies marked as confidential are never recorded, and text that looks like a key, token or card number is dropped.</li>
         <li><strong>You're in control.</strong> Pause recording, exclude apps, set how long history is kept, or clear it at any time.</li>
       </ul>
-      <p class="fine">This website uses no cookies, scripts or analytics. Like any web host, Netlify may keep standard server logs of requests.</p>
+      <p class="fine">This website uses no cookies, scripts or analytics. Like any web host, Netlify may keep standard server logs of requests. Details in the <a href="privacy.html">privacy policy</a>.</p>
     </section>
 
     <section class="install" id="install">
@@ -113,7 +121,7 @@
       <details>
         <summary>Verify the download</summary>
         <p>In Terminal, run <code>shasum -a 256 ~/Downloads/ClipStack.dmg</code>. It should print:</p>
-        <p><code class="hash" data-release="sha256">76a22ba2b9a2b667809630bb915d812c93da0e3ad4778383e8fe0886d8e3b0e2</code></p>
+        <p><code class="hash" data-release="sha256">bed0fdfa3bb805ccc15b95ed9073bded10c43659d9612ef253298b3b355d61fe</code></p>
       </details>
       <details>
         <summary>Uninstall</summary>
@@ -123,12 +131,15 @@
 
     <section class="feedback">
       <h2>You're a tester — thank you</h2>
-      <p>Tell us what works and what doesn't: which apps you copied from, what you expected, and your macOS version. Settings › Advanced › <strong>Copy Diagnostics</strong> gives a report with counts and settings only — never your clipboard content.</p>
+      <p>Tell us what works and what doesn't: which apps you copied from, what you expected, and your macOS version. In the app, choose menu bar › <strong>Send Feedback…</strong> to see a diagnostics report (counts and settings only — never your clipboard content) before opening the form.</p>
+      <p><a class="button primary" href="feedback.html">Send Feedback</a></p>
+      <p class="fine">Questions first? Read the <a href="faq.html">FAQ and known limitations</a>.</p>
     </section>
   </main>
 
   <footer>
-    <p>ClipStack beta <span data-release="version">0.1.0</span> · released <span data-release="date">2026-11-29</span></p>
+    <nav aria-label="Footer"><a href="faq.html">FAQ</a><a href="changelog.html">Changelog</a><a href="privacy.html">Privacy</a><a href="feedback.html">Feedback</a></nav>
+    <p>ClipStack beta <span data-release="version">0.1.0</span> · released <span data-release="date">2026-11-30</span></p>
     <p class="fine">Mac and macOS are trademarks of Apple Inc. ClipStack is not affiliated with Apple.</p>
   </footer>
 </body>

@@ -114,6 +114,8 @@ struct MenuBarContent: View {
 
         Button("Settings…") { environment.showSettings() }
             .keyboardShortcut(",")
+        Button("Welcome Guide…") { environment.showOnboarding() }
+        Button("Send Feedback…") { environment.sendFeedback() }
         Button("Quit \(Brand.displayName)") { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")
     }

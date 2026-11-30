@@ -36,6 +36,7 @@ final class AppEnvironment {
     @ObservationIgnored let devToolsModel: DevToolsModel
     @ObservationIgnored private lazy var devTools = DevToolsWindowController(model: devToolsModel)
     @ObservationIgnored private lazy var settingsWindow = SettingsWindowController(environment: self)
+    @ObservationIgnored private lazy var onboarding = OnboardingWindowController(environment: self)
     /// Demo mode (DEBUG): sample data in memory; the clipboard is never monitored.
     @ObservationIgnored let isDemo: Bool
 
@@ -260,7 +261,10 @@ final class AppEnvironment {
             }
             await history.refresh()
             await refreshStorageUsage()
-            if !isDemo { recognition.schedule() }
+            if !isDemo {
+                recognition.schedule()
+                showOnboardingIfNeeded()
+            }
         }
         Log.app.info("\(Brand.displayName, privacy: .public) \(Brand.version, privacy: .public) started")
     }
@@ -283,6 +287,23 @@ final class AppEnvironment {
             diagnostics.recordStorageError(error)
             Log.storage.error("Encrypting existing history failed: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    // MARK: Welcome guide
+
+    func showOnboarding() {
+        panel.hide()
+        onboarding.show()
+    }
+
+    /// First launch only. People who already have history (upgrading from an earlier build) know the app.
+    private func showOnboardingIfNeeded() {
+        guard !settings.hasCompletedOnboarding else { return }
+        guard history.totalCount == 0 else {
+            settings.hasCompletedOnboarding = true
+            return
+        }
+        showOnboarding()
     }
 
     // MARK: Sleep and wake
@@ -649,6 +670,39 @@ final class AppEnvironment {
         ]
         for candidate in candidates {
             if let url = URL(string: candidate), NSWorkspace.shared.open(url) { return }
+        }
+    }
+
+    /// Shows the diagnostics report (counts, settings and versions only) so the user can see exactly
+    /// what they would share, then opens the feedback form in the browser. Nothing is sent by ClipStack.
+    func sendFeedback() {
+        let report = diagnosticsReport()
+        let alert = NSAlert()
+        alert.messageText = "Send feedback"
+        alert.informativeText =
+            "The feedback form opens in your browser. To help us reproduce a problem, you can copy the report below and paste it into the form. It contains counts, settings and versions — never clipboard content."
+        let scroll = NSTextView.scrollableTextView()
+        scroll.frame = NSRect(x: 0, y: 0, width: 440, height: 170)
+        scroll.borderType = .bezelBorder
+        if let text = scroll.documentView as? NSTextView {
+            text.string = report
+            text.isEditable = false
+            text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+            text.setAccessibilityLabel("Diagnostics report")
+        }
+        alert.accessoryView = scroll
+        alert.addButton(withTitle: "Copy Report & Open Form")
+        alert.addButton(withTitle: "Open Form")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            copyText(report, message: "Diagnostics copied — paste them into the form")
+            NSWorkspace.shared.open(Brand.feedbackURL)
+        case .alertSecondButtonReturn:
+            NSWorkspace.shared.open(Brand.feedbackURL)
+        default:
+            break
         }
     }
 

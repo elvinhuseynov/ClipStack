@@ -245,6 +245,31 @@ final class EncryptedStorageTests: XCTestCase {
         }
     }
 
+    func testDeletedItemsLeaveNoTextAfterCompaction() async throws {
+        let needle = Data(Self.marker.utf8)
+        do {
+            let repository = try storage.makeRepository()
+            let id = try await repository.upsert(
+                Fixtures.textRecord(Self.marker + " deleted with ⌘⌫"), duplicateHandling: .moveToTop
+            ).id
+            _ = try await repository.upsert(Fixtures.textRecord("kept"), duplicateHandling: .moveToTop)
+            try await repository.delete(id: id)
+            XCTAssertTrue(StoreCompactor.isCompactionRequested(storeURL: storage.location.storeURL))
+
+            _ = try await repository.upsert(
+                Fixtures.textRecord(Self.marker + " removed by Clear History"), duplicateHandling: .moveToTop)
+            try await repository.deleteAll(keepPermanent: true)
+        }
+        // The next launch compacts before opening the store.
+        let (container, _) = try ModelContainerFactory.makeContainerRecoveringIfNeeded(at: storage.location.storeURL)
+        for suffix in ["", "-wal"] {
+            let path = storage.location.storeURL.path + suffix
+            guard let data = FileManager.default.contents(atPath: path) else { continue }
+            XCTAssertNil(data.range(of: needle), "Deleted text left in History.store\(suffix)")
+        }
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<ClipboardItem>()), 0)
+    }
+
     func testDamagedAndMissingFilesAreReportedNotFatal() async throws {
         let repository = try storage.makeRepository()
         let id = try await repository.upsert(Fixtures.textRecord(largeText()), duplicateHandling: .moveToTop).id

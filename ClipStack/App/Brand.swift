@@ -20,6 +20,12 @@ enum Brand {
         return "\(short) (\(build))"
     }
 
+    /// The product website (download page, privacy policy, feedback form). Opened in the browser
+    /// only when the user chooses a link; ClipStack itself makes no network requests.
+    static let website = URL(string: "https://clipstack-beta.netlify.app/")!
+    static var feedbackURL: URL { website.appending(path: "feedback.html") }
+    static var privacyURL: URL { website.appending(path: "privacy.html") }
+
     /// SF Symbol shown in the menu bar.
     static let menuBarSymbol = "list.clipboard"
     static let menuBarPausedSymbol = "pause.circle"

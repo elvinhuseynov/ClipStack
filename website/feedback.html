@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Send feedback — ClipStack beta</title>
+  <meta name="description" content="Report a bug or suggest an idea for the ClipStack beta.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" type="image/png" href="assets/favicon-64.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="site-nav" aria-label="Site">
+    <a class="brand" href="./"><img src="assets/favicon-64.png" alt="" width="24" height="24">ClipStack</a>
+    <a href="faq.html">FAQ</a>
+    <a href="changelog.html">Changelog</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="feedback.html" aria-current="page">Feedback</a>
+  </nav>
+
+  <main class="prose">
+    <h1>Send feedback</h1>
+    <p class="lead">Found a bug, missing something, or confused by a step? Tell us. Every report is read.</p>
+
+    <p class="notice"><strong>Please don't paste clipboard content, passwords or other personal data.</strong> Describe what you copied instead (for example “a table from Numbers”).</p>
+
+    <form class="form" name="feedback" method="POST" action="thanks.html" data-netlify="true" netlify-honeypot="company">
+      <input type="hidden" name="form-name" value="feedback">
+      <p class="visually-hidden"><label>Leave this empty: <input name="company" tabindex="-1" autocomplete="off"></label></p>
+
+      <label>What is it about?
+        <select name="type" required>
+          <option value="bug">Something doesn't work (bug)</option>
+          <option value="install">Installing or opening the app</option>
+          <option value="idea">An idea or missing feature</option>
+          <option value="question">A question</option>
+          <option value="other">Something else</option>
+        </select>
+      </label>
+
+      <label>What happened, and what did you expect?
+        <textarea name="message" required maxlength="5000"></textarea>
+      </label>
+
+      <label>Steps to reproduce <span class="hint">Optional. Which apps were involved, what you pressed.</span>
+        <textarea name="steps" maxlength="5000"></textarea>
+      </label>
+
+      <div class="row">
+        <label>ClipStack version <span class="hint">Settings › General</span>
+          <input name="clipstack-version" placeholder="0.1.0 (2)" maxlength="40">
+        </label>
+        <label>macOS version <span class="hint"> › About This Mac</span>
+          <input name="macos-version" placeholder="26.1" maxlength="40">
+        </label>
+      </div>
+
+      <label>Diagnostics report <span class="hint">Optional. In ClipStack choose menu bar › Send Feedback… › Copy Report &amp; Open Form, then paste here. It contains counts, settings and versions only — you can read every line before sending.</span>
+        <textarea class="mono" name="diagnostics" maxlength="8000"></textarea>
+      </label>
+
+      <label>Email <span class="hint">Optional — only if you'd like a reply. Used for nothing else.</span>
+        <input type="email" name="email" autocomplete="email" maxlength="200">
+      </label>
+
+      <p class="fine">Your answers are stored by Netlify, the website host, and read only by the ClipStack developer to fix problems and plan improvements. They're deleted once handled, and at the latest after 12 months. See the <a href="privacy.html#feedback">privacy policy</a>.</p>
+
+      <button class="button primary" type="submit">Send Feedback</button>
+    </form>
+  </main>
+
+  <footer>
+    <nav aria-label="Footer"><a href="./">Download</a><a href="faq.html">FAQ</a><a href="changelog.html">Changelog</a><a href="privacy.html">Privacy</a><a href="feedback.html">Feedback</a></nav>
+    <p class="fine">Mac and macOS are trademarks of Apple Inc. ClipStack is not affiliated with Apple.</p>
+  </footer>
+</body>
+</html>

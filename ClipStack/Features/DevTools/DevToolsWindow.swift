@@ -144,6 +144,7 @@ private struct ToolHeader<Trailing: View>: View {
             Image(systemName: tool.symbolName)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.tint)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(tool.title).font(.system(size: 15, weight: .semibold))
                 Text(tool.subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -559,7 +560,7 @@ private struct RegexToolView: View {
 
             List(model.historyResult?.hits ?? []) { hit in
                 HStack(alignment: .top, spacing: DesignTokens.Spacing.s) {
-                    Image(systemName: hit.item.kind.symbolName).foregroundStyle(.secondary)
+                    Image(systemName: hit.item.kind.symbolName).foregroundStyle(.secondary).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(highlighted(hit.excerpt))
                             .font(.system(size: 12, design: .monospaced))
@@ -639,6 +640,7 @@ private struct LibraryToolView: View {
                     HStack(spacing: DesignTokens.Spacing.s) {
                         Image(systemName: (item.snippetCategory ?? .text).symbolName)
                             .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                             .frame(width: 16)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.menuTitle.isEmpty ? "Untitled" : item.menuTitle).lineLimit(1)

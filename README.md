@@ -80,6 +80,8 @@ Everything runs on this Mac. You can hide Developer Tools in Settings › Genera
 
 **Text in images.** Text in screenshots and other copied images is recognized on your Mac (Apple's Vision framework, offline), so a search finds it. You can turn this off in Settings › Privacy.
 
+**First launch** opens a short welcome guide (copy, open the panel, paste); it's in the menu bar as Welcome Guide…. **Send Feedback…** in the menu bar shows the diagnostics report and opens the feedback form.
+
 **Automatic paste** needs Accessibility permission, which ClipStack asks for once. You can also grant it in Settings › General. Without the permission, ClipStack copies the item and shows "press ⌘V". It also falls back to copying while a password field is focused, because macOS blocks synthetic keystrokes there.
 
 ### Clipboard permission (macOS 15.4 and later)
@@ -112,7 +114,7 @@ Scripts/package.sh         # dist/ClipStack.app, .zip and a drag-to-Applications
 Scripts/uninstall.sh       # asks before each step; --dry-run to preview, --keep-data to keep history
 ```
 
-**Tester download page.** `website/` is a static page (no scripts, cookies or analytics) deployed by Netlify from this repository (`netlify.toml`). To publish a new tester build, run `Scripts/release-site.sh`, then commit `website/` and push.
+**Tester download page.** `website/` (home, FAQ and known limitations, changelog, privacy policy, feedback form) is a static site (no scripts, cookies or analytics) deployed by Netlify from this repository (`netlify.toml`). To publish a new tester build, run `Scripts/release-site.sh`, then commit `website/` and push.
 
 [INSTALL.md](Documentation/INSTALL.md) covers first launch, updates, where data lives and manual uninstall. [DISTRIBUTION.md](Documentation/DISTRIBUTION.md) covers what a public release would need (Developer ID, notarization).
 
@@ -121,6 +123,7 @@ Scripts/uninstall.sh       # asks before each step; --dry-run to preview, --keep
 - [ARCHITECTURE.md](Documentation/ARCHITECTURE.md): modules, data flow, threading
 - [DECISIONS.md](Documentation/DECISIONS.md): decisions, technical risks and the reasoning behind them
 - [PRIVACY.md](Documentation/PRIVACY.md): what is captured, what is not, where it is stored, what is encrypted
+- [SECURITY.md](Documentation/SECURITY.md): storage map and threat model
 - [INSTALL.md](Documentation/INSTALL.md) and [DISTRIBUTION.md](Documentation/DISTRIBUTION.md): installing, uninstalling, public release requirements
 - [DESIGN_SYSTEM.md](Documentation/DESIGN_SYSTEM.md): visual language for the UI milestones
 - [TESTING.md](Documentation/TESTING.md): automated tests and the manual checklist

@@ -259,3 +259,57 @@ footer {
   .screens { grid-template-columns: 1fr; }
   .steps li { padding-left: 24px; padding-top: 64px; }
 }
+
+/* Navigation (all pages) */
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 16px 20px;
+  font-size: 15px;
+}
+
+.site-nav a { color: var(--muted); text-decoration: none; }
+.site-nav a:hover, .site-nav a[aria-current="page"] { color: var(--text); }
+.site-nav .brand { color: var(--text); font-weight: 700; margin-right: auto; display: flex; align-items: center; gap: 8px; }
+.site-nav .brand img { width: 24px; height: 24px; }
+
+footer nav { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; }
+footer nav a { color: var(--muted); }
+
+/* Text pages */
+.prose { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+.prose h1 { font-size: clamp(32px, 5vw, 44px); margin: 8px 0 6px; letter-spacing: -0.02em; }
+.prose h2 { text-align: left; font-size: 24px; margin: 40px 0 10px; }
+.prose h3 { margin-top: 24px; }
+.prose p, .prose li { color: var(--text); }
+.prose .lead { color: var(--muted); font-size: 19px; margin-top: 0; }
+.prose table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 12px 0; }
+.prose th, .prose td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+.prose th { color: var(--muted); font-weight: 600; }
+.prose details { margin: 10px 0; }
+.release { border-left: 3px solid var(--accent); padding-left: 18px; margin-top: 28px; }
+.release h2 { margin-top: 0; }
+
+/* Feedback form */
+.form { display: grid; gap: 18px; margin-top: 24px; }
+.form label { display: grid; gap: 6px; font-weight: 600; font-size: 15px; }
+.form .hint { font-weight: 400; color: var(--muted); font-size: 13px; }
+.form input, .form select, .form textarea {
+  font: inherit;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.form textarea { min-height: 120px; resize: vertical; }
+.form textarea.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; min-height: 140px; }
+.form input:focus, .form select:focus, .form textarea:focus { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); border-color: var(--accent); }
+.form .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 18px; }
+.form button { justify-self: start; border: 0; cursor: pointer; font: inherit; }
+.notice { background: var(--banner); color: var(--banner-text); border-radius: 12px; padding: 12px 16px; font-size: 15px; }
+.visually-hidden { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }

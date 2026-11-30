@@ -305,3 +305,22 @@ Packaging produces `dist/ClipStack.app`, a zip and a drag-to-Applications disk i
 ## D42. Distribution without a paid membership (M6)
 
 With an Apple Development certificate (free Apple ID) or ad-hoc signing, the app runs on the Mac that built it. Locally built files carry no quarantine flag, so Gatekeeper doesn't check them. On another Mac, Gatekeeper rejects it (`spctl` says "rejected"), and users must allow it under Privacy & Security › Open Anyway. Public distribution needs a Developer ID certificate and notarization; DISTRIBUTION.md lists the steps. Nothing in the code depends on the signing type, except that TCC and Keychain approvals follow the signing identity.
+
+## D43. Feedback through the website, diagnostics opt-in (post-M6, private beta)
+
+The app has no network code, so it never sends feedback itself.
+- "Send Feedback…" first shows the diagnostics report: counts, settings and versions, never content or paths. The user can copy it and then opens the form in the browser.
+- The form is a static Netlify Form: no JavaScript, a honeypot field against spam, and the CSP allows posting only to the site itself.
+- Submissions stay in the Netlify account. The privacy policy states that they're deleted once handled, and after 12 months at the latest.
+- Email is optional; asking for it would only invite personal data.
+
+## D44. Welcome guide on first launch only (post-M6)
+
+A four-step guide that the user actually performs: copy, open, paste, done. Each step ticks itself when done, and every step can be skipped.
+- **When it shows:** only when the history is empty. People upgrading from an earlier build aren't interrupted.
+- **Permissions:** it never asks by itself; Accessibility is requested only from its "Allow…" button.
+- **Afterwards:** reachable from the menu bar (Welcome Guide…).
+
+## D45. Compaction after deletions (post-M6)
+
+Previews and search text are readable in the database (D37), so deleted text could otherwise stay in free SQLite pages. ⌘⌫ and Clear History therefore request a `VACUUM` at the next launch; retention deletions don't, to keep launches fast. SECURITY.md has the full storage map and threat model.

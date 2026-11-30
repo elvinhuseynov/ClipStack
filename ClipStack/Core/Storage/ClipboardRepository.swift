@@ -180,9 +180,12 @@ actor ClipboardRepository {
         try context.save()
     }
 
+    /// Deletes one item. The database file is compacted at the next launch, so the deleted text
+    /// (including its readable preview and search text) does not linger in free database pages.
     func delete(id: UUID) throws {
         guard let item = try item(withID: id) else { return }
         try delete([item])
+        requestCompaction()
     }
 
     /// Deletes history. With `keepPermanent`, pinned items and items in collections survive.
@@ -197,6 +200,7 @@ actor ClipboardRepository {
             blobs.removeAll()
             thumbnails.removeAll()
         }
+        if !items.isEmpty { requestCompaction() }
         return items.count
     }
 
@@ -728,6 +732,12 @@ actor ClipboardRepository {
         item.urlHost = classification.urlHost
         item.detectedLanguage = classification.detectedLanguage
         item.hasRichText = classification.hasRichText
+    }
+
+    /// Asks for the store to be compacted before it is next opened (see `StoreCompactor`).
+    private func requestCompaction() {
+        guard let storeURL else { return }
+        StoreCompactor.requestCompaction(storeURL: storeURL)
     }
 
     // MARK: Payload encryption

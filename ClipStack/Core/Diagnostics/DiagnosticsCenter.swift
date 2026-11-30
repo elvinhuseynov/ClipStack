@@ -15,6 +15,8 @@ final class DiagnosticsCenter {
     private(set) var lastSkipReason: SkipReason?
     /// Time from the open request until the panel was on screen, for the most recent open.
     private(set) var lastPanelOpenDuration: Duration?
+    /// Panel opens this session (the welcome guide waits for the first one).
+    private(set) var panelOpenCount = 0
     var storeStatus: ModelContainerFactory.StoreStatus = .normal
     var encryptionStatus: EncryptionStatus = .notApplicable
     /// Payloads still waiting to be encrypted (after an upgrade), if known.
@@ -83,6 +85,7 @@ final class DiagnosticsCenter {
 
     func recordPanelOpen(_ duration: Duration) {
         lastPanelOpenDuration = duration
+        panelOpenCount += 1
         Log.app.info("Panel opened in \(Self.milliseconds(duration), privacy: .public) ms")
     }
 
