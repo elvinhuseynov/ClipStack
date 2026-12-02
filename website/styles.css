@@ -246,6 +246,8 @@ summary { cursor: pointer; font-weight: 600; }
 .feedback { text-align: center; }
 
 .feedback p { max-width: 680px; margin: 0 auto; color: var(--muted); }
+.feedback p + p { margin-top: 28px; }
+.feedback .fine { margin-top: 16px; }
 
 footer {
   text-align: center;
