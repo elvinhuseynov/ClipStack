@@ -1,5 +1,5 @@
 # Netlify: publishes the static tester site in website/ (no build step; the app itself is built on a Mac
-# with Scripts/release-site.sh, which copies the .dmg into website/downloads/).
+# with Scripts/release-site.sh). The .dmg is a GitHub Releases asset, so downloads are counted there.
 [build]
   base = "."
   publish = "website"
@@ -16,9 +16,9 @@
     X-Content-Type-Options = "nosniff"
     Permissions-Policy = "interest-cohort=(), camera=(), microphone=(), geolocation=()"
 
-[[headers]]
-  for = "/downloads/*"
-  [headers.values]
-    Content-Type = "application/x-apple-diskimage"
-    Content-Disposition = "attachment; filename=\"ClipStack.dmg\""
-    Cache-Control = "no-cache"
+# Old download links keep working and are counted by GitHub. release-site.sh updates the tag.
+[[redirects]]
+  from = "/downloads/ClipStack.dmg"
+  to = "https://github.com/elvinhuseynov/ClipStack/releases/download/v0.1.0-beta.2/ClipStack.dmg"
+  status = 302
+  force = true

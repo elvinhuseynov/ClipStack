@@ -16,10 +16,10 @@ ClipStack is built for personal installation (INSTALL.md). This document lists w
 
 ## Tester download site (current)
 
-`website/` holds a static download page with the latest tester `.dmg` (`website/downloads/ClipStack.dmg`), its SHA-256, and step-by-step "Open Anyway" instructions for a build that isn't notarized.
+`website/` holds a static download page that links to the latest tester `.dmg` on GitHub Releases (prerelease tag `v<version>-beta.<build>`, asset `ClipStack.dmg`), its SHA-256, and step-by-step "Open Anyway" instructions for a build that isn't notarized. The old `/downloads/ClipStack.dmg` URL redirects to the same asset. Download counts: `gh api repos/elvinhuseynov/ClipStack/releases --jq '.[] | [.tag_name, (.assets[] | select(.name == "ClipStack.dmg") | .download_count)] | @tsv'`.
 - Netlify serves it (`netlify.toml`: publish `website/`, no build step, strict security headers, and redeploys only when `website/` changes).
-- `Scripts/release-site.sh` builds the release and updates the page.
-- The page and the `.dmg` are public; the source repository stays private.
+- `Scripts/release-site.sh` builds the release, publishes the GitHub prerelease and updates the page.
+- The page, the `.dmg` and the source repository are public.
 - Switching to Option A only changes how the `.dmg` is signed; the site stays the same.
 
 ## Option A: direct download (Developer ID)
