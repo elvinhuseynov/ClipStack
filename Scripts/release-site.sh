@@ -24,12 +24,23 @@ SHA="$(shasum -a 256 "$DMG" | cut -d' ' -f1)"
 SIZE="$(python3 -c "import os,sys; print(f'{os.path.getsize(sys.argv[1]) / 1_000_000:.1f} MB')" "$DMG")"
 DATE="$(date +%Y-%m-%d)"
 
+# The asset's file name becomes its name on GitHub (a "#label" suffix only sets the display label).
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+UPLOAD="$STAGE/$APP_NAME.dmg"
+cp "$DMG" "$UPLOAD"
+
 gh release create "$TAG" -R "$REPO" --target "$(git -C "$ROOT" rev-parse HEAD)" --prerelease \
     --title "$APP_NAME $VERSION ($BUILD) · beta" \
     --notes "$APP_NAME beta $VERSION (build $BUILD). SHA-256 of $APP_NAME.dmg: \`$SHA\`. Changelog: https://clipstack-beta.netlify.app/changelog" \
-    "$DMG#$APP_NAME.dmg"
-REMOTE_SHA="$(gh api "repos/$REPO/releases/tags/$TAG" --jq '.assets[] | select(.name == "'"$APP_NAME"'.dmg") | .digest')"
-[ "$REMOTE_SHA" = "sha256:$SHA" ] || fail "GitHub reports $REMOTE_SHA for $APP_NAME.dmg, expected sha256:$SHA"
+    "$UPLOAD"
+# GitHub computes the digest shortly after the upload.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    REMOTE_SHA="$(gh api "repos/$REPO/releases/tags/$TAG" --jq '.assets[] | select(.name == "'"$APP_NAME"'.dmg") | .digest')"
+    [ -n "$REMOTE_SHA" ] && break
+    sleep 3
+done
+[ "$REMOTE_SHA" = "sha256:$SHA" ] || fail "GitHub reports '$REMOTE_SHA' for $APP_NAME.dmg, expected sha256:$SHA"
 
 python3 - "$SITE/index.html" "$ROOT/netlify.toml" "$VERSION" "$SIZE" "$DATE" "$SHA" "$URL" <<'PY'
 import re, sys

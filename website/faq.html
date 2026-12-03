@@ -46,7 +46,7 @@
         <li>Quit ClipStack from its menu bar icon and move it from Applications to the Trash.</li>
         <li>To delete your history too, delete the folder <code>~/Library/Application Support/app.clipstack.ClipStack</code> (Finder › Go › Go to Folder…).</li>
         <li>In Keychain Access, delete “ClipStack history encryption key”.</li>
-        <li>Optionally remove ClipStack from System Settings › Privacy &amp; Security › Accessibility and › Paste from Other Apps, and from General › Login Items.</li>
+        <li>Optionally remove ClipStack from System Settings › Privacy &amp; Security › Accessibility, › Screen Recording and › Paste from Other Apps, and from General › Login Items.</li>
       </ol>
     </details>
 
@@ -66,6 +66,15 @@
     <details>
       <summary>Why does it ask for Accessibility?</summary>
       <p>Only so it can paste for you: after you pick an item it presses ⌘V once in the app you were using. It's optional — without it, ClipStack copies the item and you press ⌘V. It never reads other apps' windows or your typing.</p>
+    </details>
+
+    <details>
+      <summary>Why does screen text capture need Screen Recording?</summary>
+      <p>macOS requires it for any app to see other apps' windows. ClipStack uses it only when you press the capture shortcut and drag over an area, reads only that area on your Mac, and doesn't keep the image. The feature is off until you turn it on in Settings › Screen Text. If you've just allowed it, quit and reopen ClipStack.</p>
+    </details>
+    <details>
+      <summary>How do I move my history to another Mac?</summary>
+      <p>Settings › History › Export… on the old Mac, then Import… on the new one. Choose everything or only pins, collections and snippets. Keep the password: it can't be recovered.</p>
     </details>
 
     <h2 id="limitations">Known limitations</h2>

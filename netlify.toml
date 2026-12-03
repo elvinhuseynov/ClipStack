@@ -19,6 +19,6 @@
 # Old download links keep working and are counted by GitHub. release-site.sh updates the tag.
 [[redirects]]
   from = "/downloads/ClipStack.dmg"
-  to = "https://github.com/elvinhuseynov/ClipStack/releases/download/v0.1.0-beta.2/ClipStack.dmg"
+  to = "https://github.com/elvinhuseynov/ClipStack/releases/download/v0.2.0-beta.3/ClipStack.dmg"
   status = 302
   force = true

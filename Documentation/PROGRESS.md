@@ -1,5 +1,11 @@
 # Progress
 
+## 2026-12-03: Beta 0.2.0 (3) released
+
+- GitHub prerelease `v0.2.0-beta.3` (asset `ClipStack.dmg`, SHA-256 `7a450dd693ee145a4a2b4991ae6735a7e109f3de3127895f758cad13eb1a257b`), built from f600fee. It includes image Copy Text, opt-in screen text capture, export/import and Settings that fit the screen.
+- Website: download button, checksum and `/downloads/ClipStack.dmg` redirect point at the new asset. Changelog entry added; privacy policy (effective 3 December 2026) covers Screen Recording and export files; FAQ answers both and lists Screen Recording in the uninstall steps.
+- `Scripts/release-site.sh`: uploads a copy named `ClipStack.dmg` (gh's `#label` suffix only sets a display label, so the first upload was named `ClipStack-0.2.0.dmg` and was renamed through the API), and waits for GitHub to compute the asset digest before comparing it.
+
 ## 2026-12-03: Settings fit the screen (post-beta)
 
 ### Done

@@ -21,7 +21,7 @@
 
   <main class="prose">
     <h1>Privacy policy</h1>
-    <p class="lead">Effective 30 November 2026 · applies to ClipStack beta 0.1 and this website.</p>
+    <p class="lead">Effective 3 December 2026 · applies to ClipStack beta 0.2 and this website.</p>
 
     <h2>In short</h2>
     <ul>
@@ -34,6 +34,9 @@
     <h2 id="app">The app</h2>
     <h3>What ClipStack keeps, on your Mac only</h3>
     <p>For each copy: the copied content in the formats the source app provided, a short preview (up to 2,000 characters), lower-cased search text (up to 50,000 characters), the name of the app you copied from, timestamps and sizes, and a small thumbnail for images. For images, text recognised on your Mac (by Apple's Vision framework, offline) so you can search it. Copied <em>files</em> are kept as file names and locations only — their contents are not copied.</p>
+
+    <h3>Text captured from the screen (optional, off by default)</h3>
+    <p>If you turn on Settings › Screen Text, ClipStack captures the screen only after you press its shortcut and drag a rectangle — and only that rectangle, leaving out its own windows. The image stays in memory, its text is recognised on your Mac, and the image is discarded. The text is copied and, like anything you copy, kept in your history (with the same checks for passwords and secrets, and not while recording is paused). With the feature off, ClipStack never captures the screen.</p>
 
     <h3>What is encrypted</h3>
     <p>The copied content itself, images and thumbnails are encrypted with AES-256-GCM using a key stored in your login Keychain. <strong>Previews, search text, titles and recognised image text are not encrypted</strong>, so that search is instant. They are protected by macOS: your account's file permissions and FileVault disk encryption. For text, this means most of what you copied is also present in readable form in ClipStack's database.</p>
@@ -51,11 +54,15 @@
       <tr><th>Permission</th><th>Why</th></tr>
       <tr><td>Paste from Other Apps (macOS 15.4+)</td><td>To read what you copy, which is the whole point of the app. Asked by macOS; ClipStack never bypasses it.</td></tr>
       <tr><td>Accessibility (optional)</td><td>Only to press ⌘V once, in the app you were using, when you choose an item. It doesn't read other apps or your typing. Without it ClipStack copies and you press ⌘V.</td></tr>
+      <tr><td>Screen Recording (optional)</td><td>Only for “Capture text from screen”, which is off until you turn it on. Used only for the area you select, when you select it.</td></tr>
       <tr><td>Keychain</td><td>To store the encryption key.</td></tr>
     </table>
 
     <h3>Retention and deletion</h3>
     <p>By default history is kept for 30 days, up to 2,000 items and 512 MB (Settings › History). Pinned items and items in collections are kept until you remove them. You can delete single items (⌘⌫), clear history, or remove everything with the uninstall steps in the <a href="faq.html#uninstall">FAQ</a>. Deleted text is also removed from the database file the next time ClipStack starts.</p>
+
+    <h3>Export files</h3>
+    <p>Settings › History › Export… saves a <code>.clipstack</code> file wherever you choose, containing the <em>decrypted</em> content of the exported items (the encryption key never leaves your Mac's Keychain). By default it is protected with a password you choose (AES-256-GCM, key derived with PBKDF2, 600,000 iterations); a forgotten password can't be recovered. If you export without a password, anyone with the file can read it — ClipStack warns you and makes the file readable only by your user account. ClipStack never sends export files anywhere.</p>
 
     <h3>Backups</h3>
     <p>ClipStack's data folder is part of your user Library, so Time Machine and other backup tools include it (with the readable search text described above). Use an encrypted backup disk.</p>
