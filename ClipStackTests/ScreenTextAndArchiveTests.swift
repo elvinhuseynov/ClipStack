@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import XCTest
 
@@ -425,5 +426,42 @@ final class HistoryTransferTests: XCTestCase {
         XCTAssertTrue(text.contains("12 new items added"))
         XCTAssertTrue(text.contains("3 already in your history"))
         XCTAssertTrue(text.contains("1 item couldn't be read"))
+    }
+}
+
+// MARK: - Export options dialog
+
+@MainActor
+final class ExportOptionsFormTests: XCTestCase {
+    private let newline = #selector(NSResponder.insertNewline(_:))
+
+    func testReturnInThePasswordFieldMovesToTheConfirmation() {
+        let form = ExportOptionsForm()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [], backing: .buffered, defer: true)
+        window.contentView?.addSubview(form.view)
+        XCTAssertTrue(window.makeFirstResponder(form.password))
+
+        form.password.stringValue = "a long password"
+        XCTAssertTrue(
+            form.control(form.password, textView: NSTextView(), doCommandBy: newline), "Return doesn't press Export…")
+        XCTAssertTrue(window.firstResponder === form.confirmation.currentEditor(), "Typing continues in Confirm password")
+
+        form.confirmation.stringValue = "a long password"
+        XCTAssertFalse(form.control(form.password, textView: NSTextView(), doCommandBy: newline), "Both filled: Return exports")
+        XCTAssertFalse(form.control(form.confirmation, textView: NSTextView(), doCommandBy: newline))
+        XCTAssertFalse(
+            form.control(form.password, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertTab(_:))))
+    }
+
+    func testTypingResumesInTheFirstEmptyField() {
+        let form = ExportOptionsForm()
+        XCTAssertTrue(form.firstEmptyField === form.password)
+        form.password.stringValue = "a long password"
+        XCTAssertTrue(form.firstEmptyField === form.confirmation, "After a mismatch only the confirmation is cleared")
+        form.confirmation.stringValue = "a long password"
+        XCTAssertTrue(form.firstEmptyField === form.password)
+        form.encrypt.state = .off
+        XCTAssertNil(form.firstEmptyField)
     }
 }

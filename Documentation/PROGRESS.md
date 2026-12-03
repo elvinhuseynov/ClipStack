@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-03: Export dialog fix (after beta 0.2.0 (3))
+
+- Reported by the user: after cancelling, Export asked for the password and its confirmation all over again.
+- Return in the Password field now moves to Confirm password instead of pressing Export… with the confirmation empty (which showed "The passwords don't match").
+- Cancelling the save panel goes back to the export options with the scope and both passwords kept. A mismatch clears only the confirmation, and typing resumes in the first empty field.
+- Passwords are still not remembered between separate exports (cancelling the options dialog forgets them).
+- Tests: `ExportOptionsFormTests` (Return moves focus, focus after a mismatch). Not yet released: beta 0.2.0 (3) still has the old behaviour.
+
 ## 2026-12-03: Beta 0.2.0 (3) released
 
 - GitHub prerelease `v0.2.0-beta.3` (asset `ClipStack.dmg`, SHA-256 `7a450dd693ee145a4a2b4991ae6735a7e109f3de3127895f758cad13eb1a257b`), built from f600fee. It includes image Copy Text, opt-in screen text capture, export/import and Settings that fit the screen.

@@ -31,17 +31,14 @@ final class HistoryTransferController {
     func export() {
         guard !isBusy else { return }
         NSApp.activate()
-        guard let options = askExportOptions() else { return }
-
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [HistoryArchiveFile.contentType]
-        panel.canCreateDirectories = true
-        panel.isExtensionHidden = false
-        let date = Date().formatted(.iso8601.year().month().day())
-        panel.nameFieldStringValue =
-            "\(Brand.displayName) \(options.scope == .everything ? "History" : "Pins and Collections") \(date).\(HistoryArchiveFile.fileExtension)"
-        panel.message = options.password == nil ? "This file is not encrypted. Keep it somewhere private." : ""
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // Cancelling the save panel goes back to the options, with what was entered kept.
+        let form = ExportOptionsForm()
+        var choice: (options: ExportOptions, url: URL)?
+        while choice == nil {
+            guard let options = askExportOptions(form) else { return }
+            if let url = askDestination(for: options) { choice = (options, url) }
+        }
+        guard let (options, url) = choice else { return }
 
         isBusy = true
         Task {
@@ -75,9 +72,20 @@ final class HistoryTransferController {
         try HistoryArchiveFile.encode(archive, password: password)
     }
 
+    private func askDestination(for options: ExportOptions) -> URL? {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [HistoryArchiveFile.contentType]
+        panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+        let date = Date().formatted(.iso8601.year().month().day())
+        let name = options.scope == .everything ? "History" : "Pins and Collections"
+        panel.nameFieldStringValue = "\(Brand.displayName) \(name) \(date).\(HistoryArchiveFile.fileExtension)"
+        panel.message = options.password == nil ? "This file is not encrypted. Keep it somewhere private." : ""
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     /// What to include and an optional password. Re-asks until the input is valid or the user cancels.
-    private func askExportOptions() -> ExportOptions? {
-        let form = ExportOptionsForm()
+    private func askExportOptions(_ form: ExportOptionsForm) -> ExportOptions? {
         var problem: String?
         while true {
             let alert = NSAlert()
@@ -88,15 +96,18 @@ final class HistoryTransferController {
             alert.accessoryView = form.view
             alert.addButton(withTitle: "Export…")
             alert.addButton(withTitle: "Cancel")
-            alert.window.initialFirstResponder = form.password
+            alert.window.initialFirstResponder = form.firstEmptyField
             guard alert.runModal() == .alertFirstButtonReturn else { return nil }
 
             guard form.encrypt.state == .on else { return ExportOptions(scope: form.scope, password: nil) }
             let password = form.password.stringValue
             if password.count < HistoryArchiveFile.minimumPasswordLength {
                 problem = "⚠︎ Use a password with at least \(HistoryArchiveFile.minimumPasswordLength) characters."
+                form.password.stringValue = ""
+                form.confirmation.stringValue = ""
             } else if password != form.confirmation.stringValue {
-                problem = "⚠︎ The passwords don't match."
+                problem = "⚠︎ The passwords don't match. Type the password again to confirm it."
+                form.confirmation.stringValue = ""
             } else {
                 return ExportOptions(scope: form.scope, password: password)
             }
@@ -261,7 +272,7 @@ final class HistoryTransferController {
 
 /// The export dialog's controls: scope, the encryption switch and the password fields.
 @MainActor
-final class ExportOptionsForm: NSObject {
+final class ExportOptionsForm: NSObject, NSTextFieldDelegate {
     let view: NSView
     let scopePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     let encrypt = NSButton(checkboxWithTitle: "Encrypt with a password", target: nil, action: nil)
@@ -270,6 +281,12 @@ final class ExportOptionsForm: NSObject {
     private let note = NSTextField(wrappingLabelWithString: "")
 
     var scope: HistoryArchive.Scope { scopePopUp.indexOfSelectedItem == 1 ? .permanentOnly : .everything }
+
+    /// Where typing should start when the dialog (re)appears.
+    var firstEmptyField: NSView? {
+        guard encrypt.state == .on else { return nil }
+        return password.stringValue.isEmpty || !confirmation.stringValue.isEmpty ? password : confirmation
+    }
 
     override init() {
         let width: CGFloat = 300
@@ -296,7 +313,17 @@ final class ExportOptionsForm: NSObject {
         super.init()
         encrypt.target = self
         encrypt.action = #selector(encryptionChanged)
+        password.delegate = self
         update()
+    }
+
+    /// Return in the password field moves to the confirmation instead of pressing Export… with it empty.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard commandSelector == #selector(NSResponder.insertNewline(_:)), control === password,
+            confirmation.stringValue.isEmpty
+        else { return false }
+        control.window?.makeFirstResponder(confirmation)
+        return true
     }
 
     @objc private func encryptionChanged() {
