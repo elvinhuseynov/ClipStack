@@ -339,7 +339,7 @@ Previews and search text are readable in the database (D37), so deleted text cou
 - **Permission:** Screen Recording is a much larger request than anything else ClipStack needs, so the feature is off by default, lives in its own Settings tab, and asks only when the user turns it on. `CGWindowListCreateImage` is deprecated and unavailable on macOS 15, so ScreenCaptureKit is the only supported API.
 - **Scope of capture:** one rectangle on one display (where the drag starts), at the display's native scale, excluding ClipStack's own windows via the content filter. A click or ⎋ cancels; so does switching apps.
 - **History:** the text is recorded like a copy from an app named "Screen Text", through the normal capture pipeline (sensitive-content detection, paused monitoring respected). The image is never stored.
-- **Settings tab:** the General pane is already 949 pt tall (measured offscreen); the section added 159 pt, which would have made the window taller than a 16" MacBook Pro's default 1117 pt, so screen text has its own tab. (General plus the toolbar may already exceed a 14" display's default 982 pt; not addressed here.)
+- **Settings tab:** the General pane is already 949 pt tall (measured offscreen); the section added 159 pt, which would have made the window taller than a 16" MacBook Pro's default 1117 pt, so screen text has its own tab. (General itself was then shortened; see D49.)
 
 ## D48. Export and import format (post-beta)
 
@@ -349,3 +349,9 @@ Previews and search text are readable in the database (D37), so deleted text cou
 - **Import merges, never deletes:** identity is the content hash, as for captures. Existing items gain the archive's pin, title, snippet type and collections; collections match by identity, then by name. New pins are appended after existing ones in their exported order, so ⌘1–⌘9 keep their meaning. Importing the same file twice changes nothing.
 - **Untrusted input:** the version, iteration count and uncompressed size are checked before any work; decompression writes into a buffer of the declared size only; content is processed by the normal classifier.
 - **Limits:** the archive is built in memory, which is fine for typical histories (hundreds of MB at most) but not for multi-GB ones. Imported items older than the retention period are removed by retention unless permanent; the import dialog says how many.
+
+## D49. Settings fit the screen (post-beta)
+
+The General pane was 949 pt; with the 72 pt title bar and toolbar the window was 1021 pt, taller than the usable height of a 14" MacBook Pro (~945 pt) or 13" MacBook Air (~919 pt) at default scaling. Privacy and Advanced (~920 pt windows) didn't fit 13" screens either.
+- **General shortened to 792 pt without removing anything:** Launch at login and the menu bar icon share one section; Developer tools is one row (Open… and the switch) with its description in the footer; the version moved from its own section into that footer; two footers were tightened.
+- **Every pane is capped at the screen:** panes sit in a `ScrollView` limited to the screen's visible height minus the window chrome (measured from the window, 16 pt margin, 240 pt minimum), recalculated each time Settings opens. Panes that fit keep their natural height and never show a scroll bar; taller ones scroll instead of running off the screen, which also covers larger-text display scaling.

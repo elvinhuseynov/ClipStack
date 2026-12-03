@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 @testable import ClipStack
@@ -108,5 +109,23 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(settings.maxItems, SettingsStore.Defaults.maxItems)
         XCTAssertEqual(settings.retention, SettingsStore.Defaults.retention)
         XCTAssertEqual(settings.excludedApplications, DefaultExclusions.applications)
+    }
+}
+
+@MainActor
+final class SettingsLayoutTests: XCTestCase {
+    func testPanesFitTheScreenAndScrollWhenTaller() {
+        let layout = SettingsLayout()
+        let tall = SettingsPaneContainer(layout: layout, content: Color.clear.frame(height: 1_200))
+        let short = SettingsPaneContainer(layout: layout, content: Color.clear.frame(height: 300))
+        XCTAssertEqual(NSHostingView(rootView: tall).fittingSize.height, 1_200, "Uncapped: natural height")
+
+        layout.maxPaneHeight = SettingsWindowController.maxPaneHeight(visibleHeight: 945, chromeHeight: 72)
+        XCTAssertEqual(layout.maxPaneHeight, 857, "14-inch MacBook Pro, default scaling")
+        XCTAssertEqual(NSHostingView(rootView: tall).fittingSize.height, 857, "Taller panes scroll within the screen")
+        XCTAssertEqual(NSHostingView(rootView: short).fittingSize.height, 300, "Shorter panes keep their height")
+        XCTAssertEqual(NSHostingView(rootView: tall).fittingSize.width, SettingsWindowController.paneWidth)
+
+        XCTAssertEqual(SettingsWindowController.maxPaneHeight(visibleHeight: 200, chromeHeight: 72), 240, "Never collapses")
     }
 }

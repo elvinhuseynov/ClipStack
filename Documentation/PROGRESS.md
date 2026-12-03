@@ -1,5 +1,19 @@
 # Progress
 
+## 2026-12-03: Settings fit the screen (post-beta)
+
+### Done
+- **General is 792 pt instead of 949 pt** (window 868 pt instead of 1021 pt), so it fits 13" and 14" MacBooks at default scaling without scrolling. Nothing was removed: Launch at login joined the menu bar icon section, Developer tools is one row (Open… + switch), the version moved into a footer, two footers are shorter (D49).
+- **Every Settings pane is capped at the screen's usable height** and scrolls when taller (Privacy and Advanced on 13" screens, any pane with larger text). Panes that fit are unchanged.
+- The tab list is defined once (`SettingsWindowController.panes`).
+
+### Verification
+- `Scripts/verify.sh` passed: lint, warning-free Debug and Release builds, **253/253 tests** (new: capped panes take the screen height, short panes keep theirs, minimum height).
+- All six panes measured offscreen (natural and capped at 600 pt) and General rendered in light and dark. Live demo-mode windows: General 868, Privacy 920, Advanced 924, Screen Text 201, Collections 468 pt on a 16" display (not capped there).
+
+### Not verified
+- Scrolling on a real small screen (TESTING.md row 60): this Mac's displays have room for every pane.
+
 ## 2026-12-03: Text capture and export/import (post-beta)
 
 ### Done

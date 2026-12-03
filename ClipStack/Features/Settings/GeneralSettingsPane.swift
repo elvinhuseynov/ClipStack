@@ -12,6 +12,19 @@ struct GeneralSettingsPane: View {
     var body: some View {
         Form {
             Section {
+                Toggle(
+                    "Launch at login",
+                    isOn: Binding(
+                        get: { [.enabled, .requiresApproval].contains(environment.launchAtLoginStatus) },
+                        set: { environment.setLaunchAtLogin($0) }))
+                if environment.launchAtLoginStatus == .requiresApproval {
+                    HStack {
+                        Text("Approve \(Brand.displayName) in System Settings › Login Items.")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open Login Items…") { LaunchAtLogin.openLoginItemsSettings() }
+                    }
+                }
                 Toggle("Show menu bar icon", isOn: $settings.showMenuBarIcon)
             } footer: {
                 Text("When the icon is hidden, open \(Brand.displayName) again from Finder or Spotlight to show these settings.")
@@ -51,7 +64,7 @@ struct GeneralSettingsPane: View {
                 Text("Keyboard shortcut")
             } footer: {
                 Text(
-                    "Both work in every app. The paste-queue shortcut is only active while a queue is waiting (queue items in the panel with ⌥⏎). Click a shortcut, then press a new combination that includes ⌘, ⌥ or ⌃."
+                    "Both work in every app; the queue shortcut only while a queue is waiting (⌥⏎ in the panel). Click a shortcut, then press a new combination with ⌘, ⌥ or ⌃."
                 )
                 .settingsFootnote()
             }
@@ -75,49 +88,29 @@ struct GeneralSettingsPane: View {
                 Text("Pasting")
             } footer: {
                 Text(
-                    "Automatic paste sends ⌘V to the app you were using, which macOS only allows with Accessibility permission. Without it, \(Brand.displayName) copies the item and you press ⌘V yourself. Password fields block automatic paste."
+                    "Sends ⌘V to the app you were using, which needs Accessibility permission. Without it, \(Brand.displayName) copies the item and you press ⌘V. Password fields block automatic paste."
                 )
                 .settingsFootnote()
             }
 
-            Section("Startup") {
-                Toggle(
-                    "Launch at login",
-                    isOn: Binding(
-                        get: { [.enabled, .requiresApproval].contains(environment.launchAtLoginStatus) },
-                        set: { environment.setLaunchAtLogin($0) }))
-                if environment.launchAtLoginStatus == .requiresApproval {
-                    HStack {
-                        Text("Approve \(Brand.displayName) in System Settings › Login Items.")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Open Login Items…") { LaunchAtLogin.openLoginItemsSettings() }
-                    }
-                }
-            }
-
             Section {
-                Toggle("Developer tools", isOn: $settings.developerToolsEnabled)
-                if settings.developerToolsEnabled {
-                    HStack {
-                        Text("JSON, compare, regex, and a library of commands, SQL and prompts.")
-                            .foregroundStyle(.secondary)
-                        Spacer()
+                LabeledContent("Developer tools") {
+                    HStack(spacing: DesignTokens.Spacing.m) {
                         Button("Open…") { environment.showDevTools() }
+                            .disabled(!settings.developerToolsEnabled)
+                        Toggle("Developer tools", isOn: $settings.developerToolsEnabled)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
                     }
                 }
             } footer: {
-                Text(
-                    "Adds Developer Tools to the menu bar menu and two panel shortcuts: ⌘T inspects the selected item, ⌘D compares two selected items."
-                )
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.m) {
+                    Text(
+                        "JSON, compare, regex, and a library of commands, SQL and prompts. Adds Developer Tools to the menu bar menu, and ⌘T (inspect) and ⌘D (compare) to the panel."
+                    )
+                    Text("\(Brand.displayName) \(Brand.version) works entirely offline. Clipboard history never leaves this Mac.")
+                }
                 .settingsFootnote()
-            }
-
-            Section {
-                InfoRow(title: "Version", value: Brand.version)
-            } footer: {
-                Text("\(Brand.displayName) works entirely offline. Clipboard history never leaves this Mac.")
-                    .settingsFootnote()
             }
         }
         .formStyle(.grouped)

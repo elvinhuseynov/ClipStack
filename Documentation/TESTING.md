@@ -130,6 +130,7 @@ Before starting: run `Scripts/setup-signing.sh`, then `Scripts/run.sh Release` (
 | 57 | Export | Settings › History › Export…, All history, password; then again without a password | Files saved with mode `-rw-------`; the encrypted file contains no readable text (`strings file.clipstack \| head`) |
 | 58 | Import on another Mac | Import the encrypted file on a second Mac (or user account); wrong password first | Wrong password asks again; the confirmation lists items, pins, snippets, collections; afterwards pins keep their order and collections and snippets are there |
 | 59 | Import twice | Import the same file again | "0 new items added", everything merged; no duplicates |
+| 60 | Settings on a small screen | System Settings › Displays › "More Space" off / "Larger Text" on a 13" or 14" Mac (or a 1280×800 display); open each Settings tab | Every window fits on screen; General needs no scrolling at default scaling; taller panes scroll |
 
 ## Measuring performance
 
