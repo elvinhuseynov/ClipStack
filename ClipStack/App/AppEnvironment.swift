@@ -17,6 +17,10 @@ final class AppEnvironment {
     private(set) var hotkeyError: String?
     /// Why the paste-queue shortcut could not be registered, if it could not.
     private(set) var queueHotkeyError: String?
+    /// Why the screen text shortcut could not be registered, if it could not.
+    private(set) var screenTextHotkeyError: String?
+    /// Screen Recording permission (screen text capture). Refreshed by `refreshSystemStatus()`.
+    private(set) var screenRecordingAllowed = ScreenCapturePermission.isGranted
     let queue = PasteQueue()
 
     @ObservationIgnored let repository: ClipboardRepository
@@ -33,6 +37,13 @@ final class AppEnvironment {
     @ObservationIgnored let recognition: RecognitionScheduler
     @ObservationIgnored let power = PowerEvents()
     @ObservationIgnored private lazy var snippetEditor = SnippetEditorController()
+    @ObservationIgnored private let regionSelector = RegionSelectionController()
+    @ObservationIgnored private lazy var transfer: HistoryTransferController = {
+        let transfer = HistoryTransferController(repository: repository, settings: settings)
+        transfer.showToast = { [weak self] message, symbol in self?.toast.show(message, symbol: symbol) }
+        transfer.onImported = { [weak self] _ in self?.historyWasImported() }
+        return transfer
+    }()
     @ObservationIgnored let devToolsModel: DevToolsModel
     @ObservationIgnored private lazy var devTools = DevToolsWindowController(model: devToolsModel)
     @ObservationIgnored private lazy var settingsWindow = SettingsWindowController(environment: self)
@@ -168,6 +179,7 @@ final class AppEnvironment {
             switch slot {
             case .panel: self?.togglePanel()
             case .queueNext: self?.pasteNextInQueue()
+            case .screenText: self?.captureScreenText()
             }
         }
         queue.onChange = { [weak self] in
@@ -178,6 +190,9 @@ final class AppEnvironment {
         }
         panelModel.onQueue = { [weak self] items, startNow in
             self?.enqueue(items, startNow: startNow)
+        }
+        panelModel.onCopyImageText = { [weak self] item in
+            self?.copyImageText(item)
         }
         panelModel.onNewSnippet = { [weak self] in
             self?.newSnippet()
@@ -226,6 +241,13 @@ final class AppEnvironment {
                 registerHotkey()
             case .recognition:
                 if settings.recognizeText { recognition.schedule() } else { recognition.cancel() }
+            case .screenText:
+                registerHotkey()
+                if settings.screenTextEnabled, !ScreenCapturePermission.isGranted {
+                    // Asked when the user turns the feature on, so the prompt has context.
+                    ScreenCapturePermission.request()
+                }
+                refreshSystemStatus()
             case .developerTools:
                 panelModel.developerToolsEnabled = settings.developerToolsEnabled
             case .monitoring, .capture, .menuBarIcon, .panel, .paste:
@@ -312,6 +334,7 @@ final class AppEnvironment {
     func prepareForSleep() {
         monitor.stop()
         recognition.cancel()
+        regionSelector.cancel()
         panel.hide()
     }
 
@@ -350,7 +373,15 @@ final class AppEnvironment {
         Task {
             let outcome: PasteService.Outcome
             do {
-                let items = try await repository.pasteboardItems(for: item.id)
+                var items = try await repository.pasteboardItems(for: item.id)
+                if mode == .plainText, item.kind == .image {
+                    // An image has no plain text of its own: paste the text recognised in it.
+                    guard let text = try await ImageTextReader.text(of: item.id, repository: repository) else {
+                        toast.show("No text found in this image", symbol: "text.viewfinder")
+                        return
+                    }
+                    items = [[PasteboardRepresentation(type: PasteboardTypes.plainText, data: Data(text.utf8))]]
+                }
                 outcome = await pasteService.paste(
                     items, plainText: mode == .plainText, target: target, autoPaste: settings.autoPaste)
             } catch {
@@ -406,7 +437,25 @@ final class AppEnvironment {
             hotkeyError = error.message
             Log.app.error("Hotkey registration failed: \(error.message, privacy: .public)")
         }
+        updateScreenTextHotkey()
         updateQueueHotkey()
+    }
+
+    /// The screen text shortcut is registered only while the feature is turned on.
+    private func updateScreenTextHotkey() {
+        guard !isDemo else { return }
+        guard settings.screenTextEnabled else {
+            hotkeys.unregister(.screenText)
+            screenTextHotkeyError = nil
+            return
+        }
+        do {
+            try hotkeys.register(settings.screenTextHotkey, for: .screenText)
+            screenTextHotkeyError = nil
+        } catch {
+            screenTextHotkeyError = error.message
+            Log.app.error("Screen text hotkey registration failed: \(error.message, privacy: .public)")
+        }
     }
 
     /// The queue shortcut is registered only while a queue is active, so it never blocks the
@@ -596,10 +645,143 @@ final class AppEnvironment {
         panelModel.historyDidChange(isVisible: panel.isVisible)
     }
 
+    /// ⇧⌘C in the panel: copies the text in an image, recognising it now if necessary.
+    func copyImageText(_ item: ClipboardItemSummary) {
+        panel.hide()
+        Task {
+            do {
+                guard let text = try await ImageTextReader.text(of: item.id, repository: repository) else {
+                    toast.show("No text found in this image", symbol: "text.viewfinder")
+                    return
+                }
+                copyText(text, message: Self.copiedTextMessage(text))
+            } catch {
+                reportUnreadable(error)
+            }
+        }
+    }
+
+    /// "Text copied", with the line count when there is more than one line.
+    nonisolated static func copiedTextMessage(_ text: String) -> String {
+        let lines = text.split(whereSeparator: \.isNewline).count
+        return lines > 1 ? "Text copied (\(lines) lines)" : "Text copied"
+    }
+
     /// Copies plain text (not recorded in history).
     func copyText(_ text: String, message: String) {
         writer.write([[PasteboardRepresentation(type: PasteboardTypes.plainText, data: Data(text.utf8))]])
         toast.show(message, symbol: "doc.on.clipboard")
+    }
+
+    // MARK: Export and import
+
+    func exportHistory() {
+        panel.hide()
+        transfer.export()
+    }
+
+    func importHistory() {
+        panel.hide()
+        transfer.importArchive()
+    }
+
+    private func historyWasImported() {
+        history.scheduleRefresh()
+        panelModel.historyDidChange(isVisible: panel.isVisible)
+        devToolsModel.reloadLibrary()
+        retention.scheduleSoon()
+        if settings.recognizeText { recognition.schedule() }
+        Task { await refreshStorageUsage() }
+    }
+
+    // MARK: Screen text
+
+    /// The screen text shortcut or menu item: drag over any area of the screen, and the text in it is
+    /// copied and added to history. Offers to turn the feature on when it is off.
+    func captureScreenText() {
+        guard !isDemo, !regionSelector.isActive else { return }
+        guard settings.screenTextEnabled else {
+            offerScreenText()
+            return
+        }
+        refreshSystemStatus()
+        guard screenRecordingAllowed else {
+            explainScreenRecording()
+            return
+        }
+        panel.hide()
+        regionSelector.begin { [weak self] region in
+            guard let self, let region else { return }
+            Task { await self.copyText(in: region) }
+        }
+    }
+
+    private func copyText(in region: ScreenRegion) async {
+        let start = ContinuousClock.now
+        let text: String?
+        do {
+            let image = try await ScreenRegionCapturer.capture(region)
+            text = await Self.recognizeScreenText(image)
+        } catch ScreenRegionCapturer.CaptureError.permissionDenied {
+            explainScreenRecording()
+            return
+        } catch {
+            Log.capture.error("Screen capture failed: \(String(describing: error), privacy: .public)")
+            toast.show("Couldn't capture the screen", symbol: "exclamationmark.triangle")
+            return
+        }
+        Log.capture.info(
+            "Screen text: \(text?.count ?? 0, privacy: .public) characters in \(DiagnosticsCenter.milliseconds(ContinuousClock.now - start), privacy: .public) ms"
+        )
+        guard let text else {
+            toast.show("No text found in the selected area", symbol: "text.viewfinder")
+            return
+        }
+        let items = [[PasteboardRepresentation(type: PasteboardTypes.plainText, data: Data(text.utf8))]]
+        writer.write(items)
+        // Recorded like any copy (privacy checks included), unless monitoring is paused.
+        if !settings.isMonitoringPaused {
+            let snapshot = PasteboardSnapshot(
+                changeCount: 0, items: items, source: SourceApplication(bundleID: Brand.bundleIdentifier, name: "Screen Text"),
+                capturedAt: Date())
+            coordinator.handle(snapshot, policy: settings.capturePolicy)
+        }
+        toast.show(Self.copiedTextMessage(text), symbol: "text.viewfinder")
+    }
+
+    @concurrent
+    private nonisolated static func recognizeScreenText(_ image: CGImage) async -> String? {
+        TextRecognizer.recognizeText(in: image)
+    }
+
+    /// Screen text capture is off: explain it and offer to turn it on (the permission prompt follows).
+    private func offerScreenText() {
+        let alert = NSAlert()
+        alert.messageText = "Capture text from the screen?"
+        alert.informativeText =
+            "Press \(settings.screenTextHotkey.displayString) and drag over any part of the screen — an image, a video, a PDF or an app that doesn't let you select text — and \(Brand.displayName) copies the text in it.\n\nmacOS asks you to allow Screen Recording first. \(Brand.displayName) only reads the area you select, recognises the text on this Mac and never stores the image."
+        alert.addButton(withTitle: "Turn On")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        settings.screenTextEnabled = true
+    }
+
+    private func explainScreenRecording() {
+        let alert = NSAlert()
+        alert.messageText = "Allow Screen Recording"
+        alert.informativeText =
+            "To read text from the screen, turn on \(Brand.displayName) in System Settings › Privacy & Security › Screen & System Audio Recording. macOS may ask you to quit and reopen \(Brand.displayName) afterwards."
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        openScreenRecordingSettings()
+    }
+
+    func openScreenRecordingSettings() {
+        ScreenCapturePermission.request()  // lists ClipStack in System Settings
+        ScreenCapturePermission.openSettings()
     }
 
     // MARK: System status
@@ -609,6 +791,8 @@ final class AppEnvironment {
         if trusted != accessibilityTrusted { accessibilityTrusted = trusted }
         let login = LaunchAtLogin.status
         if login != launchAtLoginStatus { launchAtLoginStatus = login }
+        let screen = ScreenCapturePermission.isGranted
+        if screen != screenRecordingAllowed { screenRecordingAllowed = screen }
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {

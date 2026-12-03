@@ -324,3 +324,28 @@ A four-step guide that the user actually performs: copy, open, paste, done. Each
 ## D45. Compaction after deletions (post-M6)
 
 Previews and search text are readable in the database (D37), so deleted text could otherwise stay in free SQLite pages. ⌘⌫ and Clear History therefore request a `VACUUM` at the next launch; retention deletions don't, to keep launches fast. SECURITY.md has the full storage map and threat model.
+
+## D46. Copy text from images in the panel (post-beta)
+
+**Choice:** ⇧⌘C (and the card's context menu) copies an image's text; ⇧⌘⏎ on an image pastes it as plain text.
+- The stored recognition result is used when it's complete. Otherwise (indexing off, not run yet, skipped as sensitive, or capped at 50,000 characters for search) the image is recognized on demand.
+- On-demand text is copied, not stored or indexed, so turning indexing off still keeps recognized text out of the database.
+- The user asked for this text explicitly, so sensitive-content detection doesn't block it (as for snippets).
+- The copy isn't recorded as a new history item: the image is already there.
+
+## D47. Screen text capture is opt-in (post-beta)
+
+**Choice:** a global shortcut (⇧⌘2 by default, registered only while the feature is on) shows a selection overlay on every display; the dragged rectangle is captured with ScreenCaptureKit (`SCScreenshotManager`, macOS 14), recognized with Vision and copied.
+- **Permission:** Screen Recording is a much larger request than anything else ClipStack needs, so the feature is off by default, lives in its own Settings tab, and asks only when the user turns it on. `CGWindowListCreateImage` is deprecated and unavailable on macOS 15, so ScreenCaptureKit is the only supported API.
+- **Scope of capture:** one rectangle on one display (where the drag starts), at the display's native scale, excluding ClipStack's own windows via the content filter. A click or ⎋ cancels; so does switching apps.
+- **History:** the text is recorded like a copy from an app named "Screen Text", through the normal capture pipeline (sensitive-content detection, paused monitoring respected). The image is never stored.
+- **Settings tab:** the General pane is already 949 pt tall (measured offscreen); the section added 159 pt, which would have made the window taller than a 16" MacBook Pro's default 1117 pt, so screen text has its own tab. (General plus the toolbar may already exceed a 14" display's default 982 pt; not addressed here.)
+
+## D48. Export and import format (post-beta)
+
+**Choice:** a single `.clipstack` file: a binary property list of the items' representations and the user's organisation (pins and order, titles, snippet types, collections, recognized text), LZFSE-compressed, optionally sealed with a password.
+- **Why not copy the database:** payloads are encrypted with a Keychain key that must not leave the Mac, and the schema changes between versions. Derived data (previews, search text, thumbnails) is rebuilt on import, so old exports keep working.
+- **Password:** PBKDF2-HMAC-SHA256 (CommonCrypto; CryptoKit has no password KDF), 600,000 iterations (OWASP 2023), 16-byte random salt, AES-256-GCM with the whole header as associated data. On by default; without it the file carries a SHA-256 checksum and the save panel warns.
+- **Import merges, never deletes:** identity is the content hash, as for captures. Existing items gain the archive's pin, title, snippet type and collections; collections match by identity, then by name. New pins are appended after existing ones in their exported order, so ⌘1–⌘9 keep their meaning. Importing the same file twice changes nothing.
+- **Untrusted input:** the version, iteration count and uncompressed size are checked before any work; decompression writes into a buffer of the declared size only; content is processed by the normal classifier.
+- **Limits:** the archive is built in memory, which is fine for typical histories (hundreds of MB at most) but not for multi-GB ones. Imported items older than the retention period are removed by retention unless permanent; the import dialog says how many.

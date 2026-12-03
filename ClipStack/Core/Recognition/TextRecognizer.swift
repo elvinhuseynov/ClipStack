@@ -12,6 +12,11 @@ enum TextRecognizer {
     /// Recognised lines joined with newlines, or `nil` if nothing was found. Call off the main thread.
     static func recognizeText(in imageData: Data) -> String? {
         guard let image = downsampledImage(from: imageData) else { return nil }
+        return recognizeText(in: image)
+    }
+
+    /// Recognises text in an image that is already decoded (screen captures). Call off the main thread.
+    static func recognizeText(in image: CGImage) -> String? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -37,6 +42,28 @@ enum TextRecognizer {
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+}
+
+/// The text in an image item, for Copy Text (⇧⌘C) and Paste as Plain Text on an image.
+///
+/// Uses the stored recognition result when it is complete. Otherwise (recognition off or not run
+/// yet, text skipped as sensitive, or capped for search) the image is recognised now. The user asked
+/// for this text explicitly, so it is not filtered; it is not stored either.
+enum ImageTextReader {
+    static func text(
+        of id: UUID, repository: ClipboardRepository,
+        recognize: @escaping @Sendable (Data) -> String? = TextRecognizer.recognizeText(in:)
+    ) async throws -> String? {
+        let stored = try await repository.recognizedText(id: id)
+        if stored.isComplete, let text = stored.text, !text.isEmpty { return text }
+        guard let data = try await repository.imageData(id: id), !data.isEmpty else { return nil }
+        return await recognizeInBackground(data, recognize: recognize)
+    }
+
+    @concurrent
+    private static func recognizeInBackground(_ data: Data, recognize: @Sendable (Data) -> String?) async -> String? {
+        recognize(data)
     }
 }
 

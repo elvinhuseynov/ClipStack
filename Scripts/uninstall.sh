@@ -77,7 +77,7 @@ if ! $KEEP_DATA; then
     fi
 fi
 
-if confirm "Reset $APP_NAME's privacy permissions (Accessibility, Paste from Other Apps)"; then
+if confirm "Reset $APP_NAME's privacy permissions (Accessibility, Paste from Other Apps, Screen Recording)"; then
     tccutil reset All "$BUNDLE_ID" >/dev/null 2>&1 || true
     echo "  reset"
 fi

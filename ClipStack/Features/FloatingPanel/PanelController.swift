@@ -223,7 +223,12 @@ final class PanelController: NSObject, NSWindowDelegate {
             model.pasteQuickPin(number: number, mode: shift ? .plainText : .original)
             return true
         }
-        guard !shift, let character = event.charactersIgnoringModifiers?.lowercased().first else { return false }
+        guard let character = event.charactersIgnoringModifiers?.lowercased().first else { return false }
+        if shift {
+            guard character == "c" else { return false }
+            model.copyTextOfSelected()
+            return true
+        }
         switch character {
         case "f": model.requestSearchFocus()
         case "p": model.togglePinSelected()

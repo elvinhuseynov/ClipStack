@@ -31,7 +31,8 @@ ClipStack runs from the menu bar (it has no Dock icon). Copy a few things, then 
 | ← / → | Move between cards |
 | ⇧← / ⇧→, ⌘-click | Select several cards |
 | ⏎ / double-click | Paste the selection. Several text items are pasted together, one per line. |
-| ⇧⌘⏎ | Paste as plain text |
+| ⇧⌘⏎ | Paste as plain text. On an image, pastes the text recognized in it. |
+| ⇧⌘C | Copy the text in the selected image |
 | ⌥⏎ | Paste the selection one by one: the first now, the rest with ⌃⌘V |
 | ⌘J | Add the selection to the paste queue |
 | ⇥ / ⇧⇥ | Next or previous scope: All, Pinned, Text, Code, Links, Images, Files, then your collections |
@@ -78,7 +79,11 @@ Everything runs on this Mac. You can hide Developer Tools in Settings › Genera
 
 **Paste queue.** Select several items and press ⌥⏎. The first one is pasted now; press **⌃⌘V** in any app for each next item. The queue shortcut is only active while a queue is waiting. You can change it in Settings › General.
 
-**Text in images.** Text in screenshots and other copied images is recognized on your Mac (Apple's Vision framework, offline), so a search finds it. You can turn this off in Settings › Privacy.
+**Text in images.** Text in screenshots and other copied images is recognized on your Mac (Apple's Vision framework, offline), so a search finds it. Select an image in the panel and press **⇧⌘C** (or right-click › Copy Text) to copy its text, or ⇧⌘⏎ to paste it. You can turn indexing off in Settings › Privacy; Copy Text still works then, recognizing the image when you ask.
+
+**Text from anywhere on screen** (opt-in). Turn it on in Settings › Screen Text, press **⇧⌘2** and drag over any text: in an image, a video, a PDF or an app that doesn't let you select it. The text is copied and added to your history. It needs macOS Screen Recording permission; ClipStack reads only the area you select, recognizes the text on your Mac and never stores the image. Also in the menu bar as Capture Text from Screen.
+
+**Export and import.** Settings › History › Export… writes your history (or only pinned items, snippets and collections) to a `.clipstack` file, encrypted with a password unless you choose otherwise. Import… on another Mac adds it to that history with pins, titles, snippets and collections; items already there are merged and nothing is deleted.
 
 **First launch** opens a short welcome guide (copy, open the panel, paste); it's in the menu bar as Welcome Guide…. **Send Feedback…** in the menu bar shows the diagnostics report and opens the feedback form.
 

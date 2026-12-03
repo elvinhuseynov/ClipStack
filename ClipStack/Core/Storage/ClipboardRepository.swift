@@ -380,6 +380,10 @@ actor ClipboardRepository {
     /// The stored pasteboard items of an entry, ready to be written back to a pasteboard.
     func pasteboardItems(for id: UUID) throws -> [[PasteboardRepresentation]] {
         guard let item = try item(withID: id) else { throw RepositoryError.itemNotFound }
+        return try pasteboardItems(of: item)
+    }
+
+    private func pasteboardItems(of item: ClipboardItem) throws -> [[PasteboardRepresentation]] {
         let grouped = Dictionary(grouping: item.representations, by: \.itemIndex)
         return try grouped.keys.sorted().map { index in
             try grouped[index, default: []].sorted { $0.order < $1.order }.map { representation in
@@ -597,11 +601,175 @@ actor ClipboardRepository {
         try context.save()
     }
 
+    /// The stored recognised text of an item and whether recognition already ran (`OCRStatus.done`).
+    func recognizedText(id: UUID) throws -> (text: String?, isComplete: Bool) {
+        guard let item = try item(withID: id) else { throw RepositoryError.itemNotFound }
+        let text = item.recognizedText
+        // Stored text is capped for search; a capped result is recognised again for copying.
+        let complete = item.ocrStatus == OCRStatus.done.rawValue && (text?.count ?? 0) < ClipboardClassifier.searchLimit
+        return (text, complete)
+    }
+
     func pendingRecognitionCount() throws -> Int {
         let image = ContentKind.image.rawValue
         let pending = OCRStatus.pending.rawValue
         return try context.fetchCount(
             FetchDescriptor<ClipboardItem>(predicate: #Predicate { $0.kindRaw == image && $0.ocrStatus == pending }))
+    }
+
+    // MARK: Export and import
+
+    /// A portable copy of history (or only its permanent items), with payloads decrypted.
+    /// Items whose stored data can't be read are left out and counted in `unreadable`.
+    func exportArchive(
+        scope: HistoryArchive.Scope, appVersion: String, now: Date = Date()
+    ) throws -> (archive: HistoryArchive, unreadable: Int) {
+        var descriptor = FetchDescriptor<ClipboardItem>(sortBy: [SortDescriptor(\.lastCopiedAt, order: .reverse)])
+        descriptor.relationshipKeyPathsForPrefetching = [\.collections, \.representations]
+        var items = try context.fetch(descriptor)
+        if scope == .permanentOnly { items = items.filter { $0.isPinned || !$0.collections.isEmpty } }
+        let collections = try context.fetch(
+            FetchDescriptor<ClipboardCollection>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.createdAt)]))
+
+        var exported: [HistoryArchive.Item] = []
+        var unreadable = 0
+        for item in items {
+            guard let payloads = try? pasteboardItems(of: item), payloads.contains(where: { !$0.isEmpty }) else {
+                unreadable += 1
+                continue
+            }
+            exported.append(
+                HistoryArchive.Item(
+                    createdAt: item.createdAt, lastCopiedAt: item.lastCopiedAt, copyCount: item.copyCount,
+                    sourceBundleID: item.sourceBundleID, sourceAppName: item.sourceAppName,
+                    isPinned: item.isPinned, pinOrder: item.pinOrder, customTitle: item.customTitle,
+                    snippetCategory: item.isSnippet
+                        ? (SnippetCategory(rawValue: item.snippetCategoryRaw) ?? .text).rawValue : nil,
+                    recognizedText: item.recognizedText,
+                    collectionIDs: item.collections.map(\.id),
+                    pasteboardItems: payloads.map { $0.map { HistoryArchive.Representation(type: $0.type, data: $0.data) } }))
+        }
+        let archive = HistoryArchive(
+            exportedAt: now, appVersion: appVersion,
+            collections: collections.map { HistoryArchive.Collection(id: $0.id, name: $0.name, order: $0.order) },
+            items: exported)
+        return (archive, unreadable)
+    }
+
+    /// Adds an archive to history without deleting or replacing anything.
+    ///
+    /// Content is processed like a capture (classification, preview, thumbnail) but without privacy
+    /// filters: it was already accepted on the Mac it came from. Items whose content is already here
+    /// are merged: they keep their content and gain the archive's pin, title, snippet type, collections
+    /// and the later "last copied" date. Collections are matched by identity, then by name. Newly pinned
+    /// items are added after existing pins, in their exported order.
+    @discardableResult
+    func importArchive(_ archive: HistoryArchive, processor: CaptureProcessor = CaptureProcessor()) throws -> ImportSummary {
+        var summary = ImportSummary()
+
+        var collections = try context.fetch(
+            FetchDescriptor<ClipboardCollection>(sortBy: [SortDescriptor(\.order), SortDescriptor(\.createdAt)]))
+        var nextOrder = (collections.map(\.order).max() ?? 0) + 1
+        var collectionMap: [UUID: ClipboardCollection] = [:]
+        for archived in archive.collections.sorted(by: { $0.order < $1.order }) {
+            let name = Self.cleanName(archived.name)
+            if let match = collections.first(where: { $0.id == archived.id })
+                ?? collections.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame })
+            {
+                collectionMap[archived.id] = match
+            } else {
+                let created = ClipboardCollection(id: archived.id, name: name, order: nextOrder)
+                nextOrder += 1
+                context.insert(created)
+                collections.append(created)
+                collectionMap[archived.id] = created
+                summary.collectionsCreated += 1
+            }
+        }
+
+        let policy = CapturePolicy(
+            isPaused: false, excludedBundleIDs: [], detectSensitiveContent: false, maxCaptureBytes: .max,
+            duplicateHandling: .moveToTop)
+        var touched: [String: ClipboardItem] = [:]
+        var newlyPinned: [(order: Double, position: Int, item: ClipboardItem)] = []
+
+        for (position, archived) in archive.items.enumerated() {
+            let source =
+                archived.sourceBundleID == nil && archived.sourceAppName == nil
+                ? nil : SourceApplication(bundleID: archived.sourceBundleID, name: archived.sourceAppName)
+            let snapshot = PasteboardSnapshot(
+                changeCount: 0,
+                items: archived.pasteboardItems.map { $0.map { PasteboardRepresentation(type: $0.type, data: $0.data) } },
+                source: source, capturedAt: archived.createdAt)
+            guard case .record(let record) = processor.process(snapshot, policy: policy) else {
+                summary.skipped += 1
+                continue
+            }
+
+            let item: ClipboardItem
+            if let existing = try touched[record.contentHash] ?? self.item(withHash: record.contentHash) {
+                item = existing
+                item.createdAt = min(item.createdAt, archived.createdAt)
+                item.lastCopiedAt = max(item.lastCopiedAt, archived.lastCopiedAt)
+                item.copyCount = max(item.copyCount, archived.copyCount)
+                summary.merged += 1
+            } else {
+                item = ClipboardItem(
+                    createdAt: archived.createdAt, contentHash: record.contentHash, kind: record.classification.kind)
+                context.insert(item)
+                try apply(record, to: item)
+                item.lastCopiedAt = max(archived.lastCopiedAt, archived.createdAt)
+                item.copyCount = max(archived.copyCount, 1)
+                if item.kind == .image, let text = archived.recognizedText?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    !text.isEmpty
+                {
+                    let capped = String(text.prefix(ClipboardClassifier.searchLimit))
+                    item.recognizedText = capped
+                    item.searchText = capped.lowercased()
+                    if item.previewText.isEmpty { item.previewText = String(capped.prefix(ClipboardClassifier.previewLimit)) }
+                    item.ocrStatus = OCRStatus.done.rawValue
+                }
+                summary.inserted += 1
+            }
+            touched[record.contentHash] = item
+
+            if item.customTitle == nil, let title = archived.customTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !title.isEmpty
+            {
+                item.customTitle = String(title.prefix(200))
+                item.titleSearchText = item.customTitle?.lowercased() ?? ""
+            }
+            Self.updateSearchIndex(item)
+            if !item.isSnippet, let raw = archived.snippetCategory {
+                let category = SnippetCategory(rawValue: raw) ?? .text
+                item.isSnippet = true
+                item.snippetCategoryRaw = category.rawValue
+                if let language = category.language {
+                    item.kindRaw = ContentKind.code.rawValue
+                    item.detectedLanguage = language.rawValue
+                }
+            }
+            if archived.isPinned, !item.isPinned {
+                item.isPinned = true
+                newlyPinned.append((archived.pinOrder ?? .greatestFiniteMagnitude, position, item))
+                summary.pinned += 1
+            }
+            for id in archived.collectionIDs {
+                guard let collection = collectionMap[id], !item.collections.contains(where: { $0.id == collection.id })
+                else { continue }
+                item.collections.append(collection)
+            }
+            // Bounded memory for large archives: payloads are written as we go.
+            if position % 200 == 199 { try context.save() }
+        }
+
+        let base = try maxPinOrder() ?? 0
+        let ordered = newlyPinned.sorted { ($0.order, $0.position) < ($1.order, $1.position) }
+        for (offset, entry) in ordered.enumerated() {
+            entry.item.pinOrder = base + Double(offset + 1)
+        }
+        try context.save()
+        return summary
     }
 
     // MARK: Maintenance

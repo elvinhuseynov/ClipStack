@@ -2,8 +2,10 @@ import SwiftUI
 
 struct HistorySettingsPane: View {
     @Bindable var settings: SettingsStore
+    let environment: AppEnvironment
 
     init(environment: AppEnvironment) {
+        self.environment = environment
         self.settings = environment.settings
     }
 
@@ -37,6 +39,22 @@ struct HistorySettingsPane: View {
             } footer: {
                 Text(
                     "Pinned items are permanent: they never expire, do not count toward these limits and are kept when history is cleared. Duplicates are always merged into one item."
+                )
+                .settingsFootnote()
+            }
+
+            Section {
+                HStack {
+                    Text("Move your history to another Mac, or keep a backup.")
+                    Spacer()
+                    Button("Export…") { environment.exportHistory() }
+                    Button("Import…") { environment.importHistory() }
+                }
+            } header: {
+                Text("Export and import")
+            } footer: {
+                Text(
+                    "An export contains your items with their pins, titles, snippets and collections. Protect it with a password: without one, anyone who gets the file can read it. Importing adds to your history and merges items you already have; nothing is deleted."
                 )
                 .settingsFootnote()
             }

@@ -27,6 +27,8 @@ final class HotkeyService {
         case panel = 1
         /// Pastes the next item of the paste queue (registered only while a queue is active).
         case queueNext = 2
+        /// Captures text from a screen region (registered only while screen text capture is on).
+        case screenText = 3
     }
 
     var onPressed: ((Slot) -> Void)?

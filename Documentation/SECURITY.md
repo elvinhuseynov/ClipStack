@@ -16,6 +16,8 @@ This describes what ClipStack stores, where, how it is protected, and what it de
 | Unified log (subsystem `app.clipstack.ClipStack`) | Events only: kinds, byte counts, timings, error types, file names of moved-aside stores. **Never content** (all log calls use counts or fixed strings). | — | Rotated by macOS |
 | Memory only | Panel summaries, thumbnail cache, the paste queue, Developer Tools input, recognized text before it's saved | — | Quit |
 | The system clipboard | Whatever you paste from ClipStack (written with a marker so ClipStack doesn't record it again) | — | Replaced by the next copy |
+| Screen text capture (memory only) | The pixels of the rectangle you dragged, then the recognized text | — | Discarded right after recognition; only the text is copied and recorded in history |
+| `.clipstack` export files, wherever you save them | Decrypted content of the exported items with titles, pins, snippets, collections and recognized text | **With a password: yes** (AES-256-GCM, PBKDF2-HMAC-SHA256 600,000 iterations, header authenticated). **Without: no** (SHA-256 checksum against damage only); file mode 0600 | When you delete the file. ClipStack never deletes or keeps track of exports. |
 
 **Never stored:**
 - copies made while an excluded app is frontmost or declared as the source (not even read);
@@ -42,6 +44,8 @@ This describes what ClipStack stores, where, how it is protected, and what it de
 | Someone using your unlocked Mac | **No** | They can open the panel like you can. Use the lock screen; pause recording for sensitive work. |
 | Time Machine / other backups | **Partly** | `Application Support` is backed up: the database with its readable search text, and sealed payloads. The key is in the login Keychain (in the backup too, protected by your login password). Use an encrypted backup disk. |
 | Password managers and secure fields | **Yes, best effort** | Concealed and transient types are never read; known password managers are excluded by default; secret-looking text is dropped. Detection is heuristic and can miss things; snippets aren't checked (you typed them). |
+| Someone who gets an export file | **Yes with a password**; **no without** | A password-protected export is as strong as the password: PBKDF2 slows guessing but can't save a weak password. An export without a password is readable by anyone. |
+| Screen capture beyond what you selected | **Yes** | The capture API is only called after you drag a rectangle with screen text turned on; ScreenCaptureKit captures that rectangle of one display; the image is never written to disk |
 | Synthetic paste into the wrong app | **Mitigated** | ⌘V is only posted to the app that was frontmost when the panel opened, never while secure input is active, and only with Accessibility permission you granted |
 
 ## Residual risks and limits

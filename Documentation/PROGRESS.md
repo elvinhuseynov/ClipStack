@@ -1,5 +1,36 @@
 # Progress
 
+## 2026-12-03: Text capture and export/import (post-beta)
+
+### Done
+- **Copy text from images (D46).**
+  - ⇧⌘C in the panel, or right-click › Copy Text, copies the text in the selected image.
+  - ⇧⌘⏎ on an image pastes its text.
+  - Uses the stored recognition result, or recognizes the image on demand (indexing off, pending, skipped, or capped). On-demand text isn't stored.
+  - The footer shows the ⇧⌘C hint when an image is selected.
+- **Screen text capture, opt-in (D47).**
+  - New Settings › Screen Text tab: on/off (off by default), a shortcut (⇧⌘2), "Capture Text…" to try it, and the Screen Recording status with Allow….
+  - Menu bar › Capture Text from Screen; when the feature is off it explains and offers Turn On.
+  - A dimmed overlay on every display with a size label; ⎋, a click or switching apps cancels.
+  - ScreenCaptureKit captures only the dragged rectangle, without ClipStack's windows; Vision recognizes it; the text is copied and recorded as "Screen Text" through the normal pipeline. The image is never stored.
+- **Export and import (D48).**
+  - Settings › History › Export…: all history or only pinned items, snippets and collections; password encryption on by default (PBKDF2 600k + AES-256-GCM); file mode 0600.
+  - Import…: password prompt (retries), a confirmation with counts and a retention warning, then a merging import. Nothing is deleted; duplicates merge; pins are appended in exported order; collections match by identity, then name.
+- Docs: README, PRIVACY (Screen Recording, export files), SECURITY (storage map and threat model rows), DECISIONS D46–D48, ROADMAP, TESTING rows 53–59, INSTALL and `uninstall.sh` (Screen Recording reset).
+
+### Verification
+- `Scripts/verify.sh` passed: lint, warning-free Debug and Release builds, **252/252 tests** (22 new):
+  - image text: stored vs on-demand recognition, nothing stored on demand, real Vision recognition, panel action only for images;
+  - screen regions: coordinate conversion on main and offset secondary displays, clipping, rejecting clicks; recognition from a decoded image; settings opt-in, persistence and reset;
+  - export file: plain and encrypted round trips, no plaintext in encrypted files, Unicode-normalized passwords, wrong or missing password, tampered ciphertext and header, truncated or bit-flipped plain files, foreign files, newer versions;
+  - export and import: everything survives (pin order, titles, rich text, snippet type, collections, recognized text, thumbnails, identical payloads, encrypted at rest), permanent-only scope, merging into existing history, importing twice, unreadable items skipped.
+- Settings › Screen Text, Settings › History and the export form rendered offscreen in light and dark and inspected. The General pane is unchanged (949 pt).
+
+### Not verified
+- The selection overlay and an actual screen capture: the build environment has no Screen Recording permission. Needs TESTING.md rows 54–56 on a real Mac.
+- Export and import through the real dialogs, and ⇧⌘C writing to the real clipboard (tests never touch your clipboard): rows 53, 57–59.
+- Not deployed to the live app or website, and the build number is unchanged.
+
 ## 2026-11-30: Safe private beta (milestone M1 of the launch plan)
 
 Based on the review in `ClipStack_Improvement_and_Launch_Plan.docx`; no new features.

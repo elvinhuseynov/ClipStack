@@ -14,6 +14,7 @@ final class SettingsStore {
         case hotkey
         case paste
         case recognition
+        case screenText
         case developerTools
         case monitoring
         case pollingInterval
@@ -32,6 +33,9 @@ final class SettingsStore {
         static let autoPaste = true
         static let queueHotkey = Hotkey.queueNextDefault
         static let recognizeText = true
+        /// Screen text capture needs Screen Recording permission, so it is opt-in.
+        static let screenTextEnabled = false
+        static let screenTextHotkey = Hotkey.screenTextDefault
         static let developerTools = true
         static let duplicateHandling = DuplicateHandling.moveToTop
         static let sensitiveDetection = true
@@ -55,6 +59,8 @@ final class SettingsStore {
         static let autoPaste = prefix + "autoPaste"
         static let queueHotkey = prefix + "queueHotkey"
         static let recognizeText = prefix + "recognizeText"
+        static let screenTextEnabled = prefix + "screenTextEnabled"
+        static let screenTextHotkey = prefix + "screenTextHotkey"
         static let developerTools = prefix + "developerTools"
         static let hasPromptedForAccessibility = prefix + "hasPromptedForAccessibility"
         static let hasCompletedOnboarding = prefix + "hasCompletedOnboarding"
@@ -66,7 +72,7 @@ final class SettingsStore {
 
         static let all = [
             showMenuBarIcon, maxItems, maxStorageMB, retention, duplicateHandling, panelPosition, appearance, panelHotkey,
-            autoPaste, queueHotkey, recognizeText, developerTools,
+            autoPaste, queueHotkey, recognizeText, screenTextEnabled, screenTextHotkey, developerTools,
             excludedApplications, sensitiveDetection, isMonitoringPaused, pollingInterval,
         ]
     }
@@ -108,6 +114,14 @@ final class SettingsStore {
     /// Recognise text in copied images (on-device) so they can be found by search.
     var recognizeText: Bool {
         didSet { store(recognizeText, Key.recognizeText, .recognition) }
+    }
+    /// Capture text from any area of the screen with a global shortcut (needs Screen Recording permission).
+    var screenTextEnabled: Bool {
+        didSet { store(screenTextEnabled, Key.screenTextEnabled, .screenText) }
+    }
+    /// Global shortcut that starts screen text capture.
+    var screenTextHotkey: Hotkey {
+        didSet { store(try? JSONEncoder().encode(screenTextHotkey), Key.screenTextHotkey, .hotkey) }
     }
     /// Show Developer Tools (JSON, compare, regex, command/SQL/prompt library) in menus and the panel's context menu.
     var developerToolsEnabled: Bool {
@@ -178,6 +192,14 @@ final class SettingsStore {
             queueHotkey = Defaults.queueHotkey
         }
         recognizeText = defaults.object(forKey: Key.recognizeText) as? Bool ?? Defaults.recognizeText
+        screenTextEnabled = defaults.object(forKey: Key.screenTextEnabled) as? Bool ?? Defaults.screenTextEnabled
+        if let data = defaults.data(forKey: Key.screenTextHotkey),
+            let hotkey = try? JSONDecoder().decode(Hotkey.self, from: data), hotkey.isValid
+        {
+            screenTextHotkey = hotkey
+        } else {
+            screenTextHotkey = Defaults.screenTextHotkey
+        }
         developerToolsEnabled = defaults.object(forKey: Key.developerTools) as? Bool ?? Defaults.developerTools
         hasPromptedForAccessibility = defaults.bool(forKey: Key.hasPromptedForAccessibility)
         hasCompletedOnboarding = defaults.bool(forKey: Key.hasCompletedOnboarding)
@@ -235,6 +257,8 @@ final class SettingsStore {
         autoPaste = Defaults.autoPaste
         queueHotkey = Defaults.queueHotkey
         recognizeText = Defaults.recognizeText
+        screenTextEnabled = Defaults.screenTextEnabled
+        screenTextHotkey = Defaults.screenTextHotkey
         developerToolsEnabled = Defaults.developerTools
         duplicateHandling = Defaults.duplicateHandling
         excludedApplications = DefaultExclusions.applications

@@ -16,6 +16,8 @@ final class SettingsWindowController: NSWindowController {
         tabs.addTabViewItem(Self.tab("General", symbol: "gearshape", GeneralSettingsPane(environment: environment)))
         tabs.addTabViewItem(Self.tab("History", symbol: "clock.arrow.circlepath", HistorySettingsPane(environment: environment)))
         tabs.addTabViewItem(Self.tab("Collections", symbol: "folder", CollectionsSettingsPane(environment: environment)))
+        tabs.addTabViewItem(
+            Self.tab("Screen Text", symbol: "text.viewfinder", ScreenTextSettingsPane(environment: environment)))
         tabs.addTabViewItem(Self.tab("Privacy", symbol: "hand.raised", PrivacySettingsPane(environment: environment)))
         tabs.addTabViewItem(Self.tab("Advanced", symbol: "slider.horizontal.3", AdvancedSettingsPane(environment: environment)))
 

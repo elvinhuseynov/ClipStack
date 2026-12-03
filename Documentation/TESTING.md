@@ -123,6 +123,13 @@ Before starting: run `Scripts/setup-signing.sh`, then `Scripts/run.sh Release` (
 | 50 | Send Feedback | Menu bar › Send Feedback…; read the report; Copy Report & Open Form; submit the form | Report shows counts/settings/versions only; the browser opens the form; pasting works; the submission appears in Netlify › Forms |
 | 51 | Deleted text | Copy a unique word; delete the item (⌘⌫); quit and relaunch; `grep -c <word> ~/Library/Application\ Support/app.clipstack.ClipStack/History.store*` | 0 matches after relaunch |
 | 52 | VoiceOver | ⌘F5; open the panel; move between cards; VO-⌘-Space for actions | Cards read kind, title, app and time; actions Paste, Paste as plain text, Pin, Preview, Delete work |
+| 53 | Copy text from an image | Take a screenshot of some text to the clipboard (⌃⇧⌘4); open the panel; select the card; ⇧⌘C; paste into TextEdit | Toast "Text copied"; TextEdit gets the text. ⇧⌘⏎ on the card pastes it directly. A text card shows a hint instead |
+| 54 | Screen text: opt-in | Menu bar › Capture Text from Screen… with the feature off | Explanation with Turn On; Turn On shows the macOS Screen Recording prompt; Settings › Screen Text shows the shortcut and "Not allowed" until granted |
+| 55 | Screen text: capture | Allow Screen Recording, relaunch; open a PDF or a video; ⇧⌘2; drag over a paragraph | Dimmed overlay with the size label on every display; the text is on the clipboard and appears in history as "Screen Text"; ⎋ and a click cancel |
+| 56 | Screen text: privacy | Pause monitoring; capture again. Then capture an area showing an API key | Paused: copied but not in history. API key: copied but not in history (sensitive) |
+| 57 | Export | Settings › History › Export…, All history, password; then again without a password | Files saved with mode `-rw-------`; the encrypted file contains no readable text (`strings file.clipstack \| head`) |
+| 58 | Import on another Mac | Import the encrypted file on a second Mac (or user account); wrong password first | Wrong password asks again; the confirmation lists items, pins, snippets, collections; afterwards pins keep their order and collections and snippets are there |
+| 59 | Import twice | Import the same file again | "0 new items added", everything merged; no duplicates |
 
 ## Measuring performance
 

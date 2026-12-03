@@ -87,6 +87,19 @@ The full storage map and threat model are in [SECURITY.md](SECURITY.md).
   - The system prompt is shown automatically at most once. After that you can grant access from Settings › General.
   - Without the permission, or while secure input (a password field) is active, ClipStack only copies the item and tells you to press ⌘V.
 
+- **Screen Recording** (screen text capture only, off by default):
+  - Asked for only when you turn on Settings › Screen Text, or choose Capture Text from Screen and agree to turn it on.
+  - ClipStack captures the screen only after you press the shortcut and drag a rectangle, and only that rectangle, leaving out its own windows (ScreenCaptureKit).
+  - The image stays in memory, text is recognized on this Mac (Vision), and the image is discarded. Only the text is copied and, like any copy, stored in history (with sensitive-content checks; not while monitoring is paused).
+  - With the feature off, ClipStack never calls any screen capture API.
+
+## Export files
+
+Settings › History › Export… writes a `.clipstack` file that contains the **decrypted content** of the exported items, because the storage key never leaves the Keychain of this Mac.
+- **With a password** (the default): AES-256-GCM with a key derived from the password (PBKDF2-HMAC-SHA256, 600,000 iterations, random salt). Nothing in the file is readable without the password, and changes are detected. A forgotten password can't be recovered.
+- **Without a password:** anyone who gets the file can read it. ClipStack warns before saving and makes the file readable only by your user account (permissions 0600).
+- Importing adds items through the normal storage path, so they are encrypted at rest again with the importing Mac's key. ClipStack doesn't keep the file or the password.
+
 ## Encryption at rest (Milestone 6)
 
 **What is encrypted:** the copied content itself, meaning every stored representation (text, rich text, HTML, images, file references) and every image thumbnail. Each payload is sealed with AES-256-GCM before it is written, whether it's stored inside the database or as a file. A payload that compresses well is LZFSE-compressed first. Blob files are named with a keyed HMAC, so a file name doesn't reveal what the file contains.

@@ -77,7 +77,7 @@ The script:
 3. Delete the history: `rm -rf ~/Library/Application\ Support/app.clipstack.ClipStack`
 4. Delete the key: `security delete-generic-password -s app.clipstack.ClipStack.storage-key`, or delete "ClipStack history encryption key" in Keychain Access.
 5. Delete the settings: `defaults delete app.clipstack.ClipStack`
-6. Remove ClipStack from System Settings › Privacy & Security › Accessibility and › Paste from Other Apps, or run `tccutil reset All app.clipstack.ClipStack`.
+6. Remove ClipStack from System Settings › Privacy & Security › Accessibility, › Paste from Other Apps and › Screen & System Audio Recording, or run `tccutil reset All app.clipstack.ClipStack`.
 7. If you had turned on Launch at login, check System Settings › General › Login Items.
 
 Deleting the key without deleting the history makes the encrypted content unreadable: items stay listed but can't be pasted.

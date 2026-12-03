@@ -15,6 +15,8 @@ struct Hotkey: Codable, Equatable, Sendable {
     static let panelDefault = Hotkey(keyCode: UInt32(kVK_ANSI_V), modifiers: [.command, .shift], key: "V")
     /// ⌃⌘V: pastes the next item of the paste queue. Registered only while a queue is active.
     static let queueNextDefault = Hotkey(keyCode: UInt32(kVK_ANSI_V), modifiers: [.command, .control], key: "V")
+    /// ⇧⌘2: capture text from the screen. Registered only while screen text capture is turned on.
+    static let screenTextDefault = Hotkey(keyCode: UInt32(kVK_ANSI_2), modifiers: [.command, .shift], key: "2")
 
     init(keyCode: UInt32, modifiers: NSEvent.ModifierFlags, key: String) {
         self.keyCode = keyCode

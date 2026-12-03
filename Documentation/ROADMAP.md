@@ -46,6 +46,11 @@ A separate Developer Tools window (Inspect & Format, Compare, Regex, Library); J
 - Sleep and wake handling; restart, migration (V1–V5) and corruption-recovery tests
 - App icon; stripped, hardened Release build; `.app`, zip and `.dmg`; install, uninstall and distribution docs, uninstall script
 
+## Post-beta: text capture and portability ✅
+- Copy the text in an image from the panel (⇧⌘C, context menu), and paste it as plain text (⇧⌘⏎)
+- Opt-in screen text capture: global ⇧⌘2, drag a rectangle on any display, text is copied and added to history (Screen Recording permission, own Settings tab)
+- Export and import of history with pins, titles, snippets and collections; password-encrypted `.clipstack` files; merging import
+
 ## Possible next steps (not planned)
 - Encrypted search index (needs a different persistence layer, D37)
 - Developer ID signing and notarization for public release (DISTRIBUTION.md)

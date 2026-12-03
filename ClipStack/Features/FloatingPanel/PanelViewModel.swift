@@ -115,6 +115,8 @@ final class PanelViewModel {
     /// Queue items; `startNow` also pastes the first one.
     @ObservationIgnored var onQueue: (([ClipboardItemSummary], _ startNow: Bool) -> Void)?
     @ObservationIgnored var onNewSnippet: (() -> Void)?
+    /// Copies the text found in an image item (⇧⌘C).
+    @ObservationIgnored var onCopyImageText: ((ClipboardItemSummary) -> Void)?
     @ObservationIgnored var onEdit: ((ClipboardItemSummary) -> Void)?
     /// Developer Tools: open one item in Inspect, or compare two.
     @ObservationIgnored var onInspect: ((ClipboardItemSummary) -> Void)?
@@ -533,6 +535,16 @@ final class PanelViewModel {
             return
         }
         onEdit?(item)
+    }
+
+    /// ⇧⌘C: copies the text in the selected image (recognised on this Mac).
+    func copyTextOfSelected() {
+        guard let item = selectedItem else { return }
+        guard item.kind == .image else {
+            notice = "Copy Text works on images — press ⏎ to paste this item"
+            return
+        }
+        onCopyImageText?(item)
     }
 
     /// ⌘T: opens the selected text item in Developer Tools › Inspect.

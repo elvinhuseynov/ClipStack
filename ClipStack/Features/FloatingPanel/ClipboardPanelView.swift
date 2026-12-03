@@ -156,6 +156,12 @@ struct ClipboardPanelView: View {
             target(item)
             model.pasteSelected(mode: .plainText)
         }
+        if item.kind == .image && count == 1 {
+            Button("Copy Text") {
+                model.select(item.id)
+                model.copyTextOfSelected()
+            }
+        }
         Button("Add to Paste Queue") {
             target(item)
             model.queueSelected(startNow: false)
@@ -267,7 +273,11 @@ struct ClipboardPanelView: View {
     private func hints(level: Int) -> some View {
         HStack(spacing: DesignTokens.Spacing.l) {
             ShortcutHint(keys: "⏎", label: "Paste")
-            if level >= 3 { ShortcutHint(keys: "⇧⌘⏎", label: "Plain text") }
+            if model.selectedItem?.kind == .image {
+                ShortcutHint(keys: "⇧⌘C", label: "Copy text")
+            } else if level >= 3 {
+                ShortcutHint(keys: "⇧⌘⏎", label: "Plain text")
+            }
             ShortcutHint(keys: "⌘P", label: "Pin")
             ShortcutHint(keys: "⌘1–9", label: "Pinned")
             if level >= 2 {

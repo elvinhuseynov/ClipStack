@@ -25,6 +25,12 @@ struct MenuBarContent: View {
         Button("Open Clipboard Panel") { environment.showPanel() }
             .modifier(HotkeyDisplay(hotkey: settings.panelHotkey))
         Button("New Snippet…") { environment.newSnippet() }
+        if settings.screenTextEnabled {
+            Button("Capture Text from Screen") { environment.captureScreenText() }
+                .modifier(HotkeyDisplay(hotkey: settings.screenTextHotkey))
+        } else {
+            Button("Capture Text from Screen…") { environment.captureScreenText() }
+        }
         if settings.developerToolsEnabled {
             Button("Developer Tools…") { environment.showDevTools() }
         }
