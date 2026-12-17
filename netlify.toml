@@ -1,5 +1,4 @@
-# Netlify: publishes the static tester site in website/ (no build step; the app itself is built on a Mac
-# with Scripts/release-site.sh). The .dmg is a GitHub Releases asset, so downloads are counted there.
+# Netlify: publishes the static product site in website/ (no build step).
 [build]
   base = "."
   publish = "website"
@@ -16,9 +15,9 @@
     X-Content-Type-Options = "nosniff"
     Permissions-Policy = "interest-cohort=(), camera=(), microphone=(), geolocation=()"
 
-# Old download links keep working and are counted by GitHub. release-site.sh updates the tag.
+# Redirect legacy beta DMG URLs to the product home page.
 [[redirects]]
   from = "/downloads/ClipStack.dmg"
-  to = "https://github.com/elvinhuseynov/ClipStack/releases/download/v0.2.0-beta.4/ClipStack.dmg"
+  to = "/"
   status = 302
   force = true

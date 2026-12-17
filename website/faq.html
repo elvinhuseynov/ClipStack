@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FAQ and known limitations — ClipStack</title>
-  <meta name="description" content="Answers about installing, privacy, permissions and the known limitations of the ClipStack beta.">
+  <title>FAQ &amp; Support — ClipStack</title>
+  <meta name="description" content="Answers about installing, privacy, permissions and features in ClipStack for Mac.">
   <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" type="image/png" href="assets/favicon-64.png">
@@ -20,82 +20,74 @@
   </nav>
 
   <main class="prose">
-    <h1>FAQ</h1>
-    <p class="lead">Installing, privacy, and what the beta can't do yet.</p>
+    <h1>FAQ &amp; Support</h1>
+    <p class="lead">Setup, privacy, permissions, and how ClipStack works on macOS.</p>
 
-    <h2>Installing</h2>
+    <h2>Installing &amp; Updating</h2>
     <details>
-      <summary>Why does macOS say “ClipStack” Not Opened?</summary>
-      <p>Apple checks apps from the internet for a notarization ticket. The beta isn't notarized yet (that needs a paid Apple Developer membership), so macOS asks you to confirm once: System Settings › Privacy &amp; Security › <strong>Open Anyway</strong>. The <a href="./#install">install steps</a> show exactly where. You never need to turn off Gatekeeper or other protections.</p>
-    </details>
-    <details>
-      <summary>How do I know the download is genuine?</summary>
-      <p>Compare its SHA-256 checksum with the one in <a href="./#install">“Verify the download”</a> on the home page: <code>shasum -a 256 ~/Downloads/ClipStack.dmg</code>.</p>
+      <summary>Where is ClipStack after I open it?</summary>
+      <p>ClipStack is a menu-bar app (no Dock icon). Look for the ClipStack icon in the top-right menu bar, or press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> anywhere to open the floating clipboard panel.</p>
     </details>
     <details>
       <summary>Which Macs are supported?</summary>
-      <p>macOS 14 Sonoma or later, on Apple silicon and Intel (one universal app). It has been developed and tested on Apple silicon; Intel hasn't been tested on real hardware yet.</p>
+      <p>macOS 14 Sonoma or later, on both Apple silicon and Intel Macs (one universal app).</p>
     </details>
     <details>
       <summary>How do I update?</summary>
-      <p>Quit ClipStack from its menu bar icon, download the new version and replace the app in Applications. Your history, pins, snippets and settings stay.</p>
+      <p>Updates arrive automatically through the Mac App Store. Your history, pins, collections, snippets and settings stay intact.</p>
     </details>
     <details id="uninstall">
       <summary>How do I uninstall it completely?</summary>
       <ol>
         <li>Quit ClipStack from its menu bar icon and move it from Applications to the Trash.</li>
-        <li>To delete your history too, delete the folder <code>~/Library/Application Support/app.clipstack.ClipStack</code> (Finder › Go › Go to Folder…).</li>
+        <li>To delete your history too, delete the folder <code>~/Library/Containers/app.clipstack.ClipStack</code> (Finder › Go › Go to Folder…).</li>
         <li>In Keychain Access, delete “ClipStack history encryption key”.</li>
-        <li>Optionally remove ClipStack from System Settings › Privacy &amp; Security › Accessibility, › Screen Recording and › Paste from Other Apps, and from General › Login Items.</li>
+        <li>Optionally remove ClipStack from System Settings › Privacy &amp; Security › Screen &amp; System Audio Recording and › Paste from Other Apps, and from General › Login Items.</li>
       </ol>
     </details>
 
-    <h2>Privacy</h2>
+    <h2>Privacy &amp; Permissions</h2>
     <details>
       <summary>Does ClipStack send my data anywhere?</summary>
-      <p>No. The app has no network code at all: no account, sync, analytics, crash reporting or update checks. Links such as “Send Feedback…” open in your browser; the app itself never connects.</p>
+      <p>No. ClipStack doesn't even request network access: no account, sync, analytics, crash reporting or background update checks. Links such as “Send Feedback…” open in your browser; the app itself never connects to the internet.</p>
     </details>
     <details>
       <summary>What exactly is encrypted?</summary>
-      <p>Copied content, images and thumbnails (AES-256-GCM, key in your Keychain). Previews and search text are not, so search stays instant — FileVault protects them. The <a href="privacy.html#app">privacy policy</a> has the details.</p>
+      <p>Copied content, images and thumbnails are encrypted with AES-256-GCM using a key kept in your Keychain. Previews and search text are stored locally so search stays instant — macOS file permissions and FileVault protect them. The <a href="privacy.html#app">privacy policy</a> has the full details.</p>
     </details>
     <details>
       <summary>Will it record my passwords?</summary>
       <p>Password managers mark copied passwords as confidential; ClipStack skips those without reading them, and excludes known password managers entirely. Text that looks like a key, token or card number is dropped too. Detection is best effort, so you can also pause recording from the menu bar or add apps to the exclusion list (Settings › Privacy).</p>
     </details>
     <details>
-      <summary>Why does it ask for Accessibility?</summary>
-      <p>Only so it can paste for you: after you pick an item it presses ⌘V once in the app you were using. It's optional — without it, ClipStack copies the item and you press ⌘V. It never reads other apps' windows or your typing.</p>
+      <summary>Does ClipStack paste automatically into other apps?</summary>
+      <p>The Mac App Store version runs inside the macOS App Sandbox, which restricts apps from sending synthetic ⌘V keystrokes to other applications. Pressing <kbd>⏎</kbd> copies the selected item straight to your clipboard so you can press <kbd>⌘</kbd><kbd>V</kbd> in any app — with no Accessibility permission required.</p>
     </details>
-
     <details>
       <summary>Why does screen text capture need Screen Recording?</summary>
-      <p>macOS requires it for any app to see other apps' windows. ClipStack uses it only when you press the capture shortcut and drag over an area, reads only that area on your Mac, and doesn't keep the image. The feature is off until you turn it on in Settings › Screen Text. If you've just allowed it, quit and reopen ClipStack.</p>
+      <p>macOS requires it for any app to read pixels from other apps' windows. ClipStack uses it only when you press the capture shortcut and drag over an area, recognises the text on your Mac, and immediately discards the image. The feature is off until you turn it on in Settings › Screen Text. If you've just allowed it, quit and reopen ClipStack.</p>
     </details>
     <details>
       <summary>How do I move my history to another Mac?</summary>
-      <p>Settings › History › Export… on the old Mac, then Import… on the new one. Choose everything or only pins, collections and snippets. Keep the password: it can't be recovered.</p>
+      <p>Use Settings › History › Export… on the old Mac, then Import… on the new one. Choose everything or only pins, collections and snippets. Keep the password safe: it can't be recovered.</p>
     </details>
 
-    <h2 id="limitations">Known limitations</h2>
+    <h2 id="limitations">Good to know</h2>
     <ul>
-      <li>Not notarized yet: the first launch needs “Open Anyway”.</li>
-      <li>Previews and search text are stored unencrypted (protected by FileVault), see above.</li>
-      <li>Automatic paste can't type into password fields: macOS blocks it while one is focused, so ClipStack copies instead.</li>
+      <li>Previews and search text are stored unencrypted locally (protected by macOS permissions and FileVault) so instant search stays fast.</li>
       <li>Search matches up to four separate words; extra words are joined to the last one.</li>
       <li>Editing a formatted item saves it as plain text.</li>
-      <li>The paste queue is forgotten when the app quits.</li>
+      <li>The copy queue resets when ClipStack quits.</li>
       <li>Text recognition in images can miss handwriting and very small text.</li>
-      <li>Developer Tools: JSON only (no JSON5/YAML); comparisons are line by line; code colouring is approximate.</li>
-      <li>No sync between Macs, and no iPhone app — on purpose for now, to keep everything local.</li>
-      <li>Not yet tested on Intel Macs or with VoiceOver by a real user.</li>
+      <li>Developer Tools: JSON formatting and validation (no JSON5/YAML); text diff is line by line; code highlighting is approximate.</li>
+      <li>No cloud sync and no iPhone app — everything stays local on your Mac by design.</li>
     </ul>
-    <p>Hit something not listed? <a href="feedback.html">Send feedback</a>.</p>
+    <p>Need help with something else? <a href="feedback.html">Send feedback or contact support</a>.</p>
   </main>
 
   <footer>
-    <nav aria-label="Footer"><a href="./">Download</a><a href="faq.html">FAQ</a><a href="changelog.html">Changelog</a><a href="privacy.html">Privacy</a><a href="feedback.html">Feedback</a></nav>
-    <p class="fine">Mac and macOS are trademarks of Apple Inc. ClipStack is not affiliated with Apple.</p>
+    <nav aria-label="Footer"><a href="./">Home</a><a href="faq.html">FAQ</a><a href="changelog.html">Changelog</a><a href="privacy.html">Privacy</a><a href="feedback.html">Feedback</a></nav>
+    <p class="fine">Mac, macOS and Mac App Store are trademarks of Apple Inc. ClipStack is not affiliated with Apple.</p>
   </footer>
 </body>
 </html>
